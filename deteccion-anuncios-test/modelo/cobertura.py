@@ -7,11 +7,12 @@ con al menos un anuncio confirmado (bloque real). Para cada uno: tiempo cubierto
 por activas sin revisar y sin cubrir. Meta para silenciar: >= 85 % cubierto por confirmados.
 """
 import argparse
+import os
 import sqlite3
 from collections import Counter
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parent / "data"
+DATA = Path(os.environ.get("RB_DATA") or Path(__file__).resolve().parent / "data")
 
 
 def union(iv):

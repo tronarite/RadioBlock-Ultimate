@@ -9,11 +9,12 @@ Guarda el veredicto en respuestas.db (fuente 'regla' o 'ia'); el ciclo lo aplica
 Un 'si' o un 'no' es firme: esa entrada no se vuelve a juzgar. Una 'dudosa' no cambia nada en el catalogo
 y solo se vuelve a juzgar si su transcripcion es posterior al veredicto (el afinado cambio el audio).
 
-El modelo se alcanza por cualquier API compatible con OpenAI:
-  RB_JUEZ_URL     (por defecto http://127.0.0.1:20128/v1, el gateway OmniRoute local)
-  RB_JUEZ_KEY     (por defecto el contenido de ~/.omniroute/worker.key)
-  RB_JUEZ_MODELO  (por defecto combo/chat)
-Las tres se leen del entorno y, si faltan, del archivo <data>/juez.env (lineas CLAVE=valor; no va al repo).
+El modelo es Gemini, por la API gratuita de Google (compatible con OpenAI):
+  RB_JUEZ_KEY     la clave de Google AI Studio (o GEMINI_API_KEY); sin ella el juez no hace nada
+  RB_JUEZ_URL     (por defecto https://generativelanguage.googleapis.com/v1beta/openai)
+  RB_JUEZ_MODELO  (por defecto gemini-3.8-flash)
+Se leen del entorno y, si faltan, del archivo <data>/juez.env (lineas CLAVE=valor; no va al repo).
+Cualquier otra API compatible con OpenAI vale cambiando las tres (p. ej. OmniRoute para pruebas).
 Si el servicio no responde no se guarda nada y las entradas esperan a la vuelta siguiente.
 """
 from __future__ import annotations
@@ -30,11 +31,13 @@ from pathlib import Path
 
 from reglas import reloj
 
-DATA = Path(__file__).resolve().parent / "data"
+DATA = Path(os.environ.get("RB_DATA") or Path(__file__).resolve().parent / "data")
 MIN_DUR_S = 6.0
 RELOJ_MIN_EMISIONES = 6     # emisiones necesarias para fiarse de la regla del reloj
 RELOJ_FIJO = 0.9            # medido el 13-nov: el 90 % de los anuncios no pasa de 0,52
 VEREDICTO = {"anuncio": "si", "programa": "no", "dudosa": "dudosa"}
+URL_GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai"
+MODELO_GEMINI = "gemini-3.8-flash"
 
 PROMPT = """Eres el juez de un sistema que silencia los anuncios de una emisora de radio española.
 Recibes fragmentos de audio que se repiten varias veces al dia, transcritos automaticamente (la transcripcion tiene errores y puede empezar o acabar a media frase). Clasifica cada uno:
@@ -64,14 +67,15 @@ def cargar_env(data: Path) -> None:
             os.environ.setdefault(k.strip(), v.strip())
 
 
+def clave_api() -> str:
+    return os.environ.get("RB_JUEZ_KEY") or os.environ.get("GEMINI_API_KEY") or ""
+
+
 def preguntar(casos: list[dict]) -> dict[int, str]:
     """{n: anuncio|programa|dudosa} segun el modelo. Lanza una excepcion si el servicio falla."""
-    url = os.environ.get("RB_JUEZ_URL", "http://127.0.0.1:20128/v1").rstrip("/") + "/chat/completions"
-    key = os.environ.get("RB_JUEZ_KEY")
-    if not key:
-        f = Path.home() / ".omniroute" / "worker.key"
-        key = f.read_text(encoding="utf-8").strip() if f.exists() else ""
-    cuerpo = {"model": os.environ.get("RB_JUEZ_MODELO", "combo/chat"), "max_tokens": 4096, "temperature": 0,
+    url = os.environ.get("RB_JUEZ_URL", URL_GEMINI).rstrip("/") + "/chat/completions"
+    key = clave_api()
+    cuerpo = {"model": os.environ.get("RB_JUEZ_MODELO", MODELO_GEMINI), "max_tokens": 4096, "temperature": 0,
               "messages": [{"role": "user", "content": PROMPT + json.dumps(casos, ensure_ascii=False)}]}
     req = urllib.request.Request(url, json.dumps(cuerpo).encode("utf-8"),
                                  {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
@@ -103,6 +107,9 @@ def main() -> None:
     data = Path(a.data)
     cargar_env(data)
     ro = lambda nombre: sqlite3.connect(f"file:{(data / nombre).as_posix()}?mode=ro", uri=True, timeout=30)
+    if not clave_api() and "RB_JUEZ_URL" not in os.environ:
+        print(f"juez: falta la clave de Gemini (RB_JUEZ_KEY en {data / 'juez.env'}); las entradas esperan", flush=True)
+        return
     if not (data / "transcripciones.db").exists():
         print("juez: sin transcripciones todavia", flush=True)
         return

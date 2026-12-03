@@ -7,10 +7,11 @@ Una entrada se transcribe si no tiene texto o si su wav ha cambiado desde que se
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parent / "data"
+DATA = Path(os.environ.get("RB_DATA") or Path(__file__).resolve().parent / "data")
 
 
 def main() -> None:

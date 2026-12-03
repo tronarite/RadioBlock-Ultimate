@@ -560,7 +560,7 @@ def revisar_conducta(c, radio: str) -> list[tuple[int, str]]:
             v = CONDUCTA_VECINO_S
             vecinos = c.execute(
                 "SELECT d.t_start, d.t_end FROM detections d JOIN catalog k ON k.id=d.catalog_id "
-                "WHERE d.radio=? AND d.catalog_id<>? AND k.estado='activo' AND d.t_start <= ? AND d.t_end >= ?",
+                "WHERE d.radio=? AND d.catalog_id<>? AND k.estado IN ('activo','lista_negra') AND d.t_start <= ? AND d.t_end >= ?",
                 (radio, e["id"], b + v, a - v)).fetchall()
             hay = False
             for x, y in vecinos:

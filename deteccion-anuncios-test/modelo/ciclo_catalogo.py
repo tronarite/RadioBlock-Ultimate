@@ -3,10 +3,12 @@
 Trabaja sobre su propia base (data/catalogo.db) para no competir por el
 bloqueo de SQLite con servicio.py, que escribe en data/modelo.db. En cada
 vuelta: copia los clips nuevos, busca repeticiones, actualiza el catalogo,
-escanea el audio nuevo, afina, da audio a las entradas, hereda veredictos, transcribe,
+escanea el audio nuevo, afina, da audio a las entradas, hereda veredictos, revisa la conducta, transcribe,
 llama al juez, aplica sus veredictos y poda lo antiguo. Cada fase deja en el log lo que tarda.
 
   python ciclo_catalogo.py --radios cadena_ser [otra ...] --cada 120 --caducar-dias 30 [--retener-dias 0]
+
+La carpeta de datos es data/ junto al codigo, u otra si se define RB_DATA (la hereda el juez y la transcripcion).
 """
 
 from __future__ import annotations
@@ -21,7 +23,8 @@ import time
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
-os.environ.setdefault("RB_DB", str(BASE / "data" / "catalogo.db"))
+DATA = Path(os.environ.get("RB_DATA") or BASE / "data")
+os.environ.setdefault("RB_DB", str(DATA / "catalogo.db"))
 
 import audio  # noqa: E402
 import catalogo  # noqa: E402
@@ -30,7 +33,7 @@ import store  # noqa: E402
 
 
 def sincronizar_clips(c) -> int:
-    origen = BASE / "data" / "modelo.db"
+    origen = DATA / "modelo.db"
     if not origen.exists():
         return 0
     c.execute("ATTACH DATABASE ? AS cap", (str(origen),))
@@ -45,7 +48,7 @@ def sincronizar_clips(c) -> int:
 
 def aplicar_respuestas(c) -> int:
     """Aplica al catalogo los veredictos de respuestas.db (juez, reglas). El ciclo es el unico que escribe en catalogo.db."""
-    ruta = BASE / "data" / "respuestas.db"
+    ruta = DATA / "respuestas.db"
     if not ruta.exists():
         return 0
     r = sqlite3.connect(str(ruta), timeout=30)
@@ -83,7 +86,7 @@ def completar_fuente(c) -> int:
     if not sin:
         return 0
     ultima: dict[int, str] = {}
-    ruta = BASE / "data" / "respuestas.db"
+    ruta = DATA / "respuestas.db"
     if ruta.exists():
         r = sqlite3.connect(str(ruta), timeout=30)
         con_fuente = "fuente" in {x[1] for x in r.execute("PRAGMA table_info(respuestas)")}
@@ -109,7 +112,7 @@ def limpiar_clips(c, dias: float) -> int:
         return 0
     c.execute("DELETE FROM clips WHERE timestamp < ?", (corte,))
     c.commit()
-    origen = BASE / "data" / "modelo.db"
+    origen = DATA / "modelo.db"
     if origen.exists():
         o = sqlite3.connect(str(origen), timeout=60)
         o.execute("DELETE FROM clips WHERE timestamp < ?", (corte,))
@@ -131,7 +134,7 @@ def anotar_dudosas(ids: list[int], fuente: str) -> None:
     pendiente: asi el juez no la vuelve a juzgar hasta que cambie su transcripcion."""
     if not ids:
         return
-    r = sqlite3.connect(str(BASE / "data" / "respuestas.db"), timeout=30)
+    r = sqlite3.connect(str(DATA / "respuestas.db"), timeout=30)
     r.execute("CREATE TABLE IF NOT EXISTS respuestas (id INTEGER PRIMARY KEY AUTOINCREMENT, catalog_id INTEGER NOT NULL, "
               "resp TEXT NOT NULL, ts TEXT DEFAULT CURRENT_TIMESTAMP, aplicada INTEGER NOT NULL DEFAULT 0, "
               "fuente TEXT NOT NULL DEFAULT 'usuario')")
@@ -145,7 +148,7 @@ def salud(c, radio: str, ahora: float | None = None) -> list[int]:
     """Si las ultimas 24 h han salido mudas mas del doble de la mediana diaria de los 7 dias anteriores (y mas
     de 30 min), los anuncios que el juez (fuente 'ia') decidio en esas 24 h vuelven a pendiente. Necesita al
     menos 3 dias completos en data/silencios_<radio>.csv. Devuelve los ids degradados."""
-    ruta = BASE / "data" / f"silencios_{radio}.csv"
+    ruta = DATA / f"silencios_{radio}.csv"
     if not ruta.exists():
         return []
     ahora = time.time() if ahora is None else ahora
@@ -229,6 +232,11 @@ def vuelta(radios: list[str], caducar_dias: float, horas: float, retener_dias: f
         completar_fuente(c)
         print(f"heredadas de respuestas anteriores: {si} Si, {no} No", flush=True)
         cr.fase("herencia")
+        cambios = catalogo.revisar_conducta(c, radio)
+        anotar_dudosas([i for i, f in cambios if f == "conducta"], "conducta")
+        print(f"conducta: {sum(f == 'conducta' for _, f in cambios)} anuncios vuelven a pendiente, "
+              f"{sum(f == 'regla' for _, f in cambios)} pasan a programa por el reloj", flush=True)
+        cr.fase("conducta")
     if con_audio:
         try:   # transcribe lo nuevo de todas las emisoras, una sola vez por vuelta
             subprocess.run([sys.executable, str(BASE / "ia_transcribir.py")], cwd=str(BASE), timeout=1500)
@@ -246,7 +254,7 @@ def vuelta(radios: list[str], caducar_dias: float, horas: float, retener_dias: f
             print(f"[{radio}] poda: %d tramos y %d detecciones antiguos borrados" % catalogo.podar(c, radio, horas),
                   flush=True)
         cr.fase("poda")
-        # autocorreccion (T8): la salud ya va; revisar_conducta espera la decision del usuario (ver GUIA_IA.md, registro)
+        # autocorreccion (T8): la conducta va tras la herencia; la salud, al final
         for radio in con_audio:
             anotar_dudosas(salud(c, radio), "salud")
         cr.fase("salud")

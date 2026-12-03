@@ -1,7 +1,8 @@
 """Almacén SQLite del audio grabado (`clips`) y de los tramos repetidos (`segments`).
 
 Una fila de `clips` = un trozo de audio de CLIP_SECONDS segundos (wav mono 22050 Hz).
-La base es data/modelo.db (la que escribe la captura) o la de RB_DB (el ciclo usa data/catalogo.db).
+La base es data/modelo.db (la que escribe el servicio) o la de RB_DB (el ciclo usa data/catalogo.db).
+La carpeta data/ puede ser otra con la variable RB_DATA (la de produccion, aparte del banco de pruebas).
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import sqlite3
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
-DATA_DIR = BASE / "data"
+DATA_DIR = Path(os.environ.get("RB_DATA") or BASE / "data")   # RB_DATA: otra carpeta de datos (produccion)
 CLIPS_DIR = DATA_DIR / "clips"
 DB_PATH = Path(os.environ["RB_DB"]) if os.environ.get("RB_DB") else DATA_DIR / "modelo.db"
 
