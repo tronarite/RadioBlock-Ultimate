@@ -19,35 +19,43 @@ en silencio. Funciona solo: no hay revisión humana. Uso personal, dentro de la 
 
 ## Cómo se usa
 
-- Página de estado (solo informa, con reproductor): `http://<asuka>:8070/`
-- Audio directo para el móvil o cualquier reproductor: `http://<asuka>:8070/directo.mp3`
+- Página de estado (solo informa, con reproductor): `http://<equipo>:8070/`
+- Audio directo para el móvil o cualquier reproductor: `http://<equipo>:8070/directo.mp3`
 
-`<asuka>` es la IP de Tailscale del servidor. 8070 es el puerto de Cadena SER.
+`<equipo>` es la IP de Tailscale del equipo donde corre: asuka (`100.72.42.80`, el servidor) o el
+PC shinji (`100.78.74.20`, para probar). 8070 es el puerto de Cadena SER.
 
 ## Añadir una emisora
 
 1. Una entrada en `deteccion-anuncios-test/modelo/radios.py` (`key`, `nombre`, `url` y otro
    `puerto`).
-2. Otra línea de servicio en `asuka_arrancar.ps1` (`servicio.py --radio <clave>`).
+2. Otra línea de servicio en `arrancar.ps1` (`servicio.py --radio <clave>`).
 3. Su clave en `--radios` del ciclo, en ese mismo script.
 
-## Operar asuka
+## Operar asuka o el PC
 
-Desde `deteccion-anuncios-test\modelo` en asuka:
+Desde `deteccion-anuncios-test\modelo` (los scripts saben en qué equipo están; en el PC los datos
+van a `data\produccion\`, aparte del banco de pruebas):
 
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File asuka_arrancar.ps1   # arranca lo que falte
-powershell -NoProfile -ExecutionPolicy Bypass -File asuka_estado.ps1     # procesos, disco, logs
-powershell -NoProfile -ExecutionPolicy Bypass -File asuka_parar.ps1      # para todo
+powershell -NoProfile -ExecutionPolicy Bypass -File arrancar.ps1   # arranca lo que falte
+powershell -NoProfile -ExecutionPolicy Bypass -File estado.ps1     # procesos, disco, logs
+powershell -NoProfile -ExecutionPolicy Bypass -File parar.ps1      # para todo
 ```
 
-`asuka_arrancar.ps1 -Reiniciar` relanza el ciclo (tras un `git pull`) y `-ReiniciarServicio`
+`arrancar.ps1 -Reiniciar` relanza el ciclo (tras un `git pull`) y `-ReiniciarServicio`
 relanza el servicio (corta la emisión unos segundos). Los logs son `servicio_<clave>.log` (uno por emisora) y `ciclo.log`.
+
+El juez usa la API gratuita de Google (Gemini). La clave se crea en Google AI Studio y se pone a
+mano en `juez.env` dentro de la carpeta de datos (`RB_JUEZ_KEY=...`); `arrancar.ps1` crea el
+archivo vacío y avisa mientras falte. Sin clave todo funciona salvo que no se confirman anuncios
+nuevos.
 
 ## Estado
 
-Las pruebas sin conexión están hechas en el PC. Falta desplegarlo en asuka con la clave gratuita
-de Gemini y escucharlo unos días: tareas T9 a T11 de la guía.
+Las pruebas sin conexión están hechas. Desde el 3-dic corre en el PC shinji como prueba real, con
+catálogo nuevo aprendido allí (1-2 días hasta que silencia bien). Falta la clave de Gemini,
+escucharlo unos días y llevarlo a asuka: tareas T9 a T11 de la guía.
 
 ## Más detalle
 

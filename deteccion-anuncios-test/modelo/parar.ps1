@@ -1,8 +1,8 @@
 <#
-Para todo lo de RadioBlock en asuka: servicios de todas las emisoras (y sus ffmpeg), ciclo (y su
+Para todo lo de RadioBlock (en asuka o en el PC shinji): servicios de todas las emisoras (y sus ffmpeg), ciclo (y su
 transcripcion) y, si quedara, una captura antigua (capture.py).
-  powershell -NoProfile -ExecutionPolicy Bypass -File asuka_parar.ps1
-Para volver a arrancarlo: asuka_arrancar.ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File parar.ps1
+Para volver a arrancarlo: arrancar.ps1
 #>
 $patron = 'servicio\.py|capture\.py|ciclo_catalogo\.py|ia_transcribir\.py'
 $datos = [regex]::Escape((Join-Path $PSScriptRoot 'data'))

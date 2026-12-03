@@ -20,3 +20,6 @@ ser-ad-detector-test-original/
 
 # Audio y BD del modelo de anuncios (aprendizaje activo)
 deteccion-anuncios-test/modelo/data/
+
+# Logs del servicio y del ciclo (llevan textos de anuncios): no van al repo
+deteccion-anuncios-test/modelo/*.log

@@ -100,7 +100,7 @@ Todo lo de esta sección se comprobó ejecutándolo, no leyendo documentos.
 | Catálogo: alta, escaneo, afinado, división de bloques, herencia | `catalogo.py` | Funciona, con los defectos de 3.3. |
 | Bucle del servidor | `ciclo_catalogo.py` | Funciona, con los defectos de 3.3. |
 | Transcripción | `ia_transcribir.py` | Funciona (faster-whisper `small`, CPU). |
-| Juez automático | `juez.py` | Funciona contra OmniRoute en el PC. Prueba a ciegas: 27-28 de 30 anuncios, ningún falso anuncio. |
+| Juez automático | `juez.py` | Funciona contra OmniRoute en el PC. Prueba a ciegas: 27-28 de 30 anuncios, ningún falso anuncio. Desde el 3-dic usa Gemini (API gratuita de Google) por defecto. |
 | Silenciador (piloto) | `en_vivo.py` | Funciona en la propia máquina (`ffplay`). Sin conexión tapó el 100 % de los anuncios conocidos, bordes a ±1 s. |
 | **Reglas de silenciado** | `reglas.py` | **Nuevo (15-nov), hecho y probado.** Funciones puras; ver 6.3. |
 | Simulador de reglas | `pruebas/simular_reglas.py` | **Nuevo (15-nov).** Da las cifras de 3.2. |
@@ -351,7 +351,7 @@ emisora --ffmpeg (una sola decodificacion)--> PCM mono 22050 Hz
 
 Cada emisora es un diccionario con `key`, `nombre`, `url` y **`puerto`** (nuevo). Cadena SER: 8070.
 Para añadir una emisora: una entrada con otro puerto, otra línea de servicio en
-`asuka_arrancar.ps1` y su clave en `--radios` del ciclo. Nada más debe hacer falta. Todas las
+`arrancar.ps1` y su clave en `--radios` del ciclo. Nada más debe hacer falta. Todas las
 tablas llevan ya la columna `radio` y los identificadores de `catalog` son únicos entre emisoras.
 
 ### 6.3 Reglas de silenciado (`reglas.py`, ya escrito)
@@ -489,7 +489,7 @@ Conexión: tres variables, que se leen del entorno o, si no están, del archivo 
 Gemini compatible con OpenAI. Al escribir esta guía la URL base era
 `https://generativelanguage.googleapis.com/v1beta/openai` (el juez le añade `/chat/completions`);
 **compruébala en la documentación de Google** («OpenAI compatibility» de la API de Gemini) y elige
-allí el modelo Flash gratuito vigente. En el PC, sin ese archivo, sigue usando OmniRoute.
+allí el modelo Flash gratuito vigente. Desde el 3-dic Gemini es el valor por defecto en los dos equipos (decisión del usuario): basta `RB_JUEZ_KEY=` en el `juez.env` de la carpeta de datos; sin clave el juez no hace nada y las entradas esperan.
 
 *Comprobado el 2026-11-26 en la documentación de Google* (las páginas de ai.google.dev redirigen a
 aistudio.google.com/docs): URL base `https://generativelanguage.googleapis.com/v1beta/openai/`
@@ -516,7 +516,7 @@ Antes de dar el juez por bueno con Gemini, repetir `pruebas/juez_ciegas.py` (T9,
 
 | Mecanismo | Regla exacta |
 |---|---|
-| Conducta | Entrada A cuya `fuente` no es `usuario`, con 6 o más detecciones. De sus 20 últimas, una es *aislada* si ninguna detección de **otra** entrada activa (A o N) está a 15 s o menos de su inicio o su final; no cuentan como vecinas las que se solapan con ella en más de la mitad de la más corta (son copias del mismo audio). Si las aisladas son ≥ 80 % → vuelve a pendiente: `confirmado=0`, `fuente='conducta'`, y una fila `dudosa` en `respuestas.db` para que el juez no la repita. Medido: degradaría a 1 de 152 anuncios buenos. |
+| Conducta | Entrada A cuya `fuente` no es `usuario`, con 6 o más detecciones. De sus 20 últimas, una es *aislada* si ninguna detección de **otra** entrada activa o de programa (A, N o P; las promos y sintonías también cuentan, decidido el 3-dic) está a 15 s o menos de su inicio o su final; no cuentan como vecinas las que se solapan con ella en más de la mitad de la más corta (son copias del mismo audio). Si las aisladas son ≥ 80 % → vuelve a pendiente: `confirmado=0`, `fuente='conducta'`, y una fila `dudosa` en `respuestas.db` para que el juez no la repita. Medido: degradaría a 1 de 152 anuncios buenos (solo A y N como vecinas, sobre `base-t0`); con P también, 0 en `base-t0` y en `despues-t4`. |
 | Reloj tardío | Entrada A o N con 6 o más detecciones y reloj ≥ 0,9 → `estado='lista_negra'`, `confirmado=1`, `fuente='regla'`. |
 | Caducidad | 30 días sin sonar → `caducado`, sea A, P o N. |
 | Salud | Con al menos 3 días completos en `silencios_<radio>.csv`: si los minutos mudos de las últimas 24 h superan el doble de la mediana diaria de los 7 días anteriores **y** pasan de 30 min, las entradas A con `fuente='ia'` y `t_veredicto` en las últimas 24 h vuelven a pendiente (`fuente='salud'`, fila `dudosa`). Imprime una línea que empiece por `SALUD:`. |
@@ -914,20 +914,20 @@ asuka; (b) que cree una clave gratuita en Google AI Studio y la ponga él mismo 
    entorno `.venv-capture` está en la raíz del repo).
 2. Comprueba la memoria y el disco y anótalos
    (`powershell -c "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB"` y
-   `asuka_estado.ps1`). El servicio necesita ~1 GB libre; los clips de 3 días, ~11 GB.
-3. Actualiza `asuka_arrancar.ps1`: las tareas pasan a ser dos —
+   `estado.ps1`). El servicio necesita ~1 GB libre; los clips de 3 días, ~11 GB.
+3. Actualiza `arrancar.ps1`: las tareas pasan a ser dos —
    `servicio.py --radio cadena_ser --host <la IP de Tailscale que ya usa ese script>` (prioridad `Normal`, log `servicio_cadena_ser.log`,
    no reiniciable salvo con un interruptor nuevo `-ReiniciarServicio`) y
    `ciclo_catalogo.py --radios cadena_ser --cada 120 --horas 36 --retener-dias 3 --caducar-dias 30`
    (prioridad `Idle`, log `ciclo.log`, reiniciable). Quita `capture.py` y `revisar.py`.
-   Actualiza los patrones de `asuka_estado.ps1` y `asuka_parar.ps1` (añade `servicio`, quita
+   Actualiza los patrones de `estado.ps1` y `parar.ps1` (añade `servicio`, quita
    `revisar`).
 4. El catálogo que hay en asuka es el del 6-nov: **déjalo**. Sus huellas salen del mismo ffmpeg y
    la caducidad irá limpiando. Los clips antiguos (unos 53 GB; `data\clips` es un enlace a otro
    disco, cuidado al medir o borrar) los borrará la retención de 3 días en la primera vuelta:
    avisa al usuario antes, porque es irreversible (tiene copia de 2 días en el PC).
 5. Prueba del juez contra Gemini: `python pruebas\juez_ciegas.py`. Mismo criterio que en T4.
-6. Arranca con `asuka_arrancar.ps1` y comprueba con `asuka_estado.ps1`.
+6. Arranca con `arrancar.ps1` y comprueba con `estado.ps1`.
 
 *Comprobación*:
 
@@ -943,7 +943,7 @@ asuka; (b) que cree una clave gratuita en Google AI Studio y la ponga él mismo 
 
 ### T10 — Escuchar y ajustar (con el usuario)
 
-Tres días de uso normal sin tocar nada. Cada día mira `asuka_estado.ps1`, la página de estado y
+Tres días de uso normal sin tocar nada. Cada día mira `estado.ps1`, la página de estado y
 `silencios_cadena_ser.csv`, y pregunta al usuario qué ha oído.
 
 | Lo que cuenta el usuario | Qué mirar | Qué hacer |
@@ -962,7 +962,7 @@ ningún corte de programa de más de 5 s, según el usuario.
 ### T11 — Cierre
 
 1. **Arranque automático**: tarea programada de Windows al iniciar el sistema que ejecute
-   `asuka_arrancar.ps1`. Da al usuario el comando `schtasks` exacto y que lo ejecute él o te
+   `arrancar.ps1`. Da al usuario el comando `schtasks` exacto y que lo ejecute él o te
    autorice. El servicio debe reintentar durante 5 minutos si la IP de Tailscale aún no existe al
    arrancar. Prueba: reiniciar asuka (lo hace el usuario) y que todo vuelva solo.
 2. **Retirar lo antiguo** (un commit por grupo, comprobando que todo arranca después de cada uno):
@@ -1001,15 +1001,15 @@ ningún corte de programa de más de 5 s, según el usuario.
 |---|---|---|
 | El servicio suena pero nunca silencia | Índice vacío; o el ffmpeg cambió (trampa 1) | Página de estado: entradas por clase. `servicio_<radio>.log`: ¿hay «reconocido»? |
 | No suena nada | ffmpeg de entrada caído; URL de la emisora cambiada | `servicio_<radio>.log`; probar la URL con `ffmpeg -i <url> -t 5 -f null -` |
-| El catálogo no crece | El ciclo no corre o falla | `asuka_estado.ps1`: últimas vueltas y errores |
+| El catálogo no crece | El ciclo no corre o falla | `estado.ps1`: últimas vueltas y errores |
 | Muchas pendientes sin juzgar | Juez sin servicio (clave, límite) o sin transcripción | `ciclo.log`: líneas `juez:` y `transcrita` |
 | Silencia de más de golpe | Veredictos malos recientes | Página de estado: últimos veredictos; ¿línea `SALUD:` en el log? |
-| Disco lleno | Retención sin aplicar | `asuka_estado.ps1`; `--retener-dias` |
+| Disco lleno | Retención sin aplicar | `estado.ps1`; `--retener-dias` |
 | `database is locked` | Dos escritores | Solo el ciclo escribe `catalogo.db`; ¿hay un script a mano abierto? |
 
 Arrancar, estado y parada en asuka, desde `modelo\`:
-`powershell -NoProfile -ExecutionPolicy Bypass -File asuka_arrancar.ps1` (`asuka_estado.ps1`,
-`asuka_parar.ps1`).
+`powershell -NoProfile -ExecutionPolicy Bypass -File arrancar.ps1` (`estado.ps1`,
+`parar.ps1`).
 
 ---
 
@@ -1035,3 +1035,6 @@ Añade una entrada por tarea: fecha, qué se hizo, salida de la comprobación y 
 | 2026-11-26 | T11 (adelantado, parte) | Hecho antes de T9-T10 por indicación del usuario (trabajo autónomo), solo lo que no afecta al producto: fuera `backend/`, `docker-compose.yml`, `data/segments/`, `radio-adblocker-spec.md`, `docs/PROGRESO.md`, `docs/validacion.md`, `docs/DISENO_MODELO.md`, `docs/presentacion.html`; fuera `en_vivo.py`, `exportar_vivo.py`, `revisar.py`, `ia_pendientes.py`, `ia_aplicar.py` y las pruebas del 6-nov; `catalogo.py` sin `agrupar`, `propagar_grupo`, huecos, `calibrar`, `evaluar`; `store.py` sin `windows`/`cuts`/`marks`. README raíz nuevo. Mismas cifras de 3.2 después (cobertura 33/64/3 %, simulación A=1807 P=9218 N=3890 y 70 %, `prueba_motor: correcta`). Queda: `capture.py` (mover `find_ffmpeg` a `servicio.py`), arranque automático, README de esta carpeta y merge. Scripts de asuka preparados para varias emisoras (`servicio_<radio>.log`, la parada ya no depende de `CADENASER`); `-ReiniciarServicio` relanza todas las emisoras a la vez. |
 | 2026-11-26 / 12-03 | T7 | Hecho por un agente en el PC el 26-nov (no llegó a entregar su informe; resultados leídos de sus archivos el 3-dic). Comprobación 2: directo real con `--puerto 8095`; `/estado.json` responde; 224 clips en `data/clips/cadena_ser/` con su fila en `modelo.db`; **218 de 223** saltos entre clips son exactamente 10,000 s; los otros 5 (8,483 y 1,517 s) están junto a las reconexiones, donde la hora se vuelve a anclar al reloj y la emisora entrega de golpe audio acumulado (limitación aceptada por 6.4: ancla al arrancar ffmpeg). Comprobación 3: tras matar el ffmpeg de entrada, `el directo se ha cortado; reintento en 2 s` y el servicio sigue. Comprobación 4: dos clientes reciben MP3 a la vez. Comprobación 5: memoria estable, working set **191,3 → 191,8 MB** de los 4 a los 34 min (no se llegó a las 2 h). Aviso para T9: en el PC el índice salió **vacío**, porque `cargar_indice` toma solo lo que ha sonado en los últimos 7 días y el catálogo es del 6-nov; en asuka pasará igual hasta que la primera vuelta del ciclo vuelva a ver las campañas que sigan en antena (el escaneo del ciclo usa todo el catálogo y actualiza `last_seen`). Limpieza (3-dic): borrados los 224 clips de prueba y sus filas; quedan los 16.357 originales. **Comprobación 1 pendiente: escucha del usuario** (`servicio.py --fuente ... --ritmo-real --sin-grabar` y abrir `http://127.0.0.1:8070/`). `capture.py` retirado: `find_ffmpeg` ya vive en `servicio.py`; `prueba_motor: correcta` después. |
 | 2026-11-26 | T5 (código) | `guardar_detecciones` actualiza todas las clases; `caducar(c, radio, dias)` por emisora y para A, P y N (30 días por defecto); ciclo con `--radios`; `cobertura --radio`; `puerto` en `radios.py`. Con `--dias 1` sobre una copia: activo+confirmado 375 → 372, lista_negra 1228 → 761, activo sin confirmar 416 → 331. `cobertura --radio rne5`: sin datos, sin error. La vuelta completa queda pendiente. |
+| 2026-12-03 | T8 (cierre) | Decisión tomada por indicación del usuario («todo lo que puedas sin mi supervisión»): `revisar_conducta` cuenta también las entradas P como vecinas (`k.estado IN ('activo','lista_negra')`) y se llama en cada vuelta tras la herencia; sus `(id,'conducta')` se anotan como `dudosa` con fuente `conducta` (`anotar_dudosas`). Comprobación sobre copias: `despues-t4` **0** cambios; `base-t0` **0** por conducta y 8 por reloj tardío (los mismos 8 de antes); `data/catalogo.db` 0. Pasa (≤ 5). Precio: un fragmento de programa mal confirmado que suene pegado a promos ya no se degrada; lo vigilan la salud y la escucha (T10). |
+| 2026-12-03 | Juez con Gemini | Por indicación del usuario (OmniRoute era solo para probar): `juez.py` usa por defecto `https://generativelanguage.googleapis.com/v1beta/openai` y `gemini-3.8-flash`; la clave sale de `RB_JUEZ_KEY` (o `GEMINI_API_KEY`), del entorno o del `juez.env` de la carpeta de datos. Sin clave ni `RB_JUEZ_URL` imprime `juez: falta la clave de Gemini (...)` y no toca nada (comprobado). OmniRoute u otra API compatible siguen valiendo fijando las tres variables. **Pendiente**: repetir la prueba a ciegas (`pruebas/juez_ciegas.py`) con Gemini en cuanto haya clave; la de T4 (88 %) se hizo con OmniRoute. |
+| 2026-12-03 | Despliegue en el PC (shinji) | `RB_DATA`: `store`, `ciclo_catalogo`, `juez`, `ia_transcribir` y `cobertura` usan esa carpeta de datos si está definida (comprobado sobre una copia: todo apunta a ella y `data/respuestas.db` no cambia, mismo md5). `asuka_*.ps1` pasan a `arrancar.ps1`, `estado.ps1` y `parar.ps1`, comunes a los dos equipos: en asuka, lo de siempre; en shinji, `..\.venv`, IP de `tailscale ip -4` (100.78.74.20), ffmpeg 9 de winget y datos en `data\produccion\` (el banco de pruebas de `data\` no se toca). `arrancar.ps1` crea `juez.env` vacío y avisa mientras falte la clave. Logs `*.log` de `modelo/` añadidos a `.gitignore`. Arrancado a las 19:12: `/estado.json` `conectado: true`, `/directo.mp3` 200 a 64 kbit/s, `/` 200, clips grabándose. Índice vacío: el catálogo de shinji empieza de cero (la huella depende de la versión de ffmpeg, 3.3); la primera vuelta con audio es a las ~21:12 y silencia bien en 1-2 días. Sin arranque automático (tarea programada: la crea el usuario). |
