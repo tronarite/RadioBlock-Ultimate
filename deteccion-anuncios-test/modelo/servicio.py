@@ -457,15 +457,25 @@ class Estado:
 
     def json(self) -> bytes:
         sil = self._silencios()
-        hoy = dt.datetime.combine(dt.date.today(), dt.time()).timestamp()
-        mudo_hoy = sum(max(0.0, b - max(a, hoy)) for a, b, _s, _i in sil if b > hoy)
+        suena = self.registro.reloj.epoch(self.motor.pos / SR)   # hora de emision de lo que sale ahora
+        hoy = dt.datetime.combine(dt.datetime.fromtimestamp(suena).date(), dt.time()).timestamp()
+        de_hoy = [(a, b, s) for a, b, s, _i in sil if b > hoy]
+        mudo_hoy = sum(max(0.0, b - max(a, hoy)) for a, b, _s in de_hoy)
+        mudo_desde = None
         if self.motor.mudo and (d := self.registro.mudo_desde()):
-            mudo_hoy += max(0.0, time.time() - self.a.retraso - max(d, hoy))
+            mudo_desde = max(0.0, suena - d)
+            mudo_hoy += max(0.0, suena - max(d, hoy))
         clases = {"A": 0, "P": 0, "N": 0}
         for _h, _d, cl in self.motor.indice.entradas.values():
             clases[cl] = clases.get(cl, 0) + 1
         return json.dumps({
-            "radio": self.a.radio, "conectado": self.conectado, "oyentes": self.reparto.n_clients,
+            "radio": self.a.radio, "nombre": radios_mod.RADIOS_BY_KEY[self.a.radio]["nombre"],
+            "emisoras": [{"key": r["key"], "nombre": r["nombre"], "puerto": r.get("puerto")} for r in radios_mod.RADIOS],
+            "conectado": self.conectado, "oyentes": self.reparto.n_clients,
+            "mudo_desde_s": None if mudo_desde is None else round(mudo_desde),
+            "mudo_inicio": _hora(suena - mudo_desde) if mudo_desde is not None else None,
+            "bloques_hoy": len(de_hoy) + (mudo_desde is not None),
+            "silencios_hoy": [{"desde": _hora(a), "hasta": _hora(b), "segundos": s} for a, b, s in de_hoy[-50:][::-1]],
             "suena": "silencio" if self.motor.mudo else "radio", "retraso_s": self.a.retraso,
             "minutos_mudos_hoy": round(mudo_hoy / 60, 1), "indice": clases,
             "recarga": _hora(self.recarga) if self.recarga else None,
@@ -474,34 +484,10 @@ class Estado:
         }, ensure_ascii=False).encode("utf-8")
 
 
-PAGINA = """<!doctype html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>RadioBlock</title>
-<style>body{font:15px system-ui,sans-serif;margin:16px;max-width:760px;color:#222;background:#fafafa}
-h1{font-size:20px}audio{width:100%}table{border-collapse:collapse;width:100%;font-size:13px}
-td,th{border-bottom:1px solid #ddd;padding:3px 6px;text-align:left}.mudo{color:#b00;font-weight:bold}
-.radio{color:#070;font-weight:bold}small{color:#666}</style></head><body>
-<h1>RadioBlock - <span id="radio"></span></h1>
-<audio controls preload="none" src="/directo.mp3"></audio>
-<p>Ahora: <span id="suena"></span> <small>(con <span id="retraso"></span> s de retraso)</small><br>
-Minutos en silencio hoy: <b id="hoy"></b><br>
-Catalogo cargado: <span id="indice"></span> <small>(recargado <span id="recarga"></span>)</small><br>
-<small>Conectado a la emisora: <span id="con"></span>; oyentes: <span id="oy"></span></small></p>
-<h2>Ultimos silencios</h2><table id="sil"></table>
-<h2>Ultimas decisiones del juez</h2><table id="ver"></table>
-<script>
-function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
-async function act(){try{const e=await (await fetch('/estado.json')).json();
-radio.textContent=e.radio;suena.textContent=e.suena;suena.className=e.suena=='silencio'?'mudo':'radio';
-retraso.textContent=e.retraso_s;hoy.textContent=e.minutos_mudos_hoy;
-indice.textContent=e.indice.A+' anuncios, '+e.indice.P+' de programa, '+e.indice.N+' pendientes';
-recarga.textContent=e.recarga||'-';con.textContent=e.conectado?'si':'no';oy.textContent=e.oyentes;
-sil.innerHTML='<tr><th>desde</th><th>hasta</th><th>s</th><th>entradas</th></tr>'+e.silencios.map(s=>
-'<tr><td>'+s.desde+'</td><td>'+s.hasta+'</td><td>'+s.segundos+'</td><td>'+esc(s.ids)+'</td></tr>').join('');
-ver.innerHTML='<tr><th>id</th><th>veredicto</th><th>fuente</th><th>texto</th></tr>'+e.veredictos.map(v=>
-'<tr><td>'+v.id+'</td><td>'+esc(v.veredicto)+'</td><td>'+esc(v.fuente)+'</td><td>'+esc(v.texto)+'</td></tr>').join('');
-}catch(x){}}
-act();setInterval(act,30000);
-</script></body></html>"""
+WEB = Path(__file__).resolve().parent / "web"
+ICONO = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#d9481c"/>'
+         b'<g stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none"><path d="M9 13v6M13 10v12M17 14v4"/>'
+         b'<path d="M21 12l5 8M26 12l-5 8"/></g></svg>')
 
 
 def servir_http(host: str, puerto: int, reparto: AudioBroadcaster, estado: Estado) -> ThreadingHTTPServer:
@@ -509,8 +495,10 @@ def servir_http(host: str, puerto: int, reparto: AudioBroadcaster, estado: Estad
         def log_message(self, fmt, *args):
             pass
 
-        def _enviar(self, tipo: str, cuerpo: bytes) -> None:
+        def _enviar(self, tipo: str, cuerpo: bytes, extra: dict | None = None) -> None:
             self.send_response(200)
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
             self.send_header("Content-Type", tipo)
             self.send_header("Content-Length", str(len(cuerpo)))
             self.send_header("Cache-Control", "no-cache")
@@ -519,10 +507,12 @@ def servir_http(host: str, puerto: int, reparto: AudioBroadcaster, estado: Estad
 
         def do_GET(self):
             ruta = self.path.split("?")[0]
-            if ruta == "/":
-                return self._enviar("text/html; charset=utf-8", PAGINA.encode("utf-8"))
-            if ruta == "/estado.json":
-                return self._enviar("application/json; charset=utf-8", estado.json())
+            if ruta in ("/", "/index.html"):
+                return self._enviar("text/html; charset=utf-8", (WEB / "index.html").read_bytes())
+            if ruta == "/icono.svg":
+                return self._enviar("image/svg+xml", ICONO)
+            if ruta == "/estado.json":   # las paginas de las otras emisoras (otros puertos) tambien lo leen
+                return self._enviar("application/json; charset=utf-8", estado.json(), {"Access-Control-Allow-Origin": "*"})
             if ruta != "/directo.mp3":
                 self.send_error(404)
                 return

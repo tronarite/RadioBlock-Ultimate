@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="RadioBlock">
+<link rel="icon" href="/icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icono.svg">
+<title>RadioBlock</title>
+<style>
+:root{
+  --fondo:#f4f1ec; --tarjeta:#ffffff; --texto:#1b1d21; --suave:#6b6f76; --linea:#e4e0d8;
+  --acento:#d9481c; --acento-texto:#ffffff; --ok:#1f8a4c; --mudo:#b4361a; --mudo-fondo:#fde9e2;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --fondo:#101418; --tarjeta:#181d23; --texto:#eef0f2; --suave:#9aa1a9; --linea:#2a3038;
+    --acento:#ff6a3d; --acento-texto:#14100e; --ok:#4cc483; --mudo:#ff8a66; --mudo-fondo:#3a1d14;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fondo);color:var(--texto);
+  font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:520px;margin:0 auto;padding:20px 16px calc(32px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+header svg{width:28px;height:28px;flex:none}
+header b{font-size:18px;letter-spacing:.2px}
+header span{margin-left:auto;font-size:13px;color:var(--suave)}
+
+.tarjeta{background:var(--tarjeta);border:1px solid var(--linea);border-radius:20px;padding:22px 20px}
+.reproductor{text-align:center;padding:28px 20px 24px}
+.emisora{font-size:28px;font-weight:700;margin:0 0 6px;letter-spacing:-.3px}
+.estado{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--suave);min-height:22px}
+.punto{width:8px;height:8px;border-radius:50%;background:var(--suave)}
+.estado.vivo .punto{background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:latido 2s infinite}
+.estado.cortado .punto{background:var(--mudo)}
+@keyframes latido{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+
+.boton{margin:26px auto 22px;width:104px;height:104px;border-radius:50%;border:0;cursor:pointer;
+  background:var(--acento);color:var(--acento-texto);display:grid;place-items:center;
+  box-shadow:0 10px 30px -10px color-mix(in srgb,var(--acento) 70%,transparent);transition:transform .12s}
+.boton:active{transform:scale(.96)}
+.boton:focus-visible{outline:3px solid var(--texto);outline-offset:4px}
+.boton svg{width:42px;height:42px}
+.boton .pausa{display:none}
+.sonando .boton .play{display:none}
+.sonando .boton .pausa{display:block}
+.cargando .boton{animation:respira 1.2s ease-in-out infinite}
+@keyframes respira{50%{opacity:.6}}
+
+.volumen{display:flex;align-items:center;gap:10px;max-width:280px;margin:0 auto}
+.volumen svg{width:20px;height:20px;color:var(--suave);flex:none}
+input[type=range]{flex:1;accent-color:var(--acento)}
+
+.aviso{margin-top:20px;border-radius:14px;padding:12px 14px;font-size:15px;display:none;text-align:left;gap:12px;align-items:center}
+.aviso.ver{display:flex}
+.aviso.mudo{background:var(--mudo-fondo);color:var(--mudo)}
+.aviso .barras{display:flex;gap:3px;align-items:flex-end;height:18px;flex:none}
+.aviso .barras i{width:3px;background:currentColor;border-radius:2px;height:4px;opacity:.55}
+.sonando .aviso .barras i{animation:nivel 1.4s ease-in-out infinite}
+.aviso .barras i:nth-child(2){animation-delay:.2s}.aviso .barras i:nth-child(3){animation-delay:.4s}.aviso .barras i:nth-child(4){animation-delay:.6s}
+@keyframes nivel{50%{height:12px;opacity:1}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+.aviso small{display:block;color:var(--suave);font-size:13px}
+
+.cifras{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.cifra{background:var(--tarjeta);border:1px solid var(--linea);border-radius:16px;padding:14px 12px}
+.cifra b{display:block;font-size:24px;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.cifra span{font-size:12.5px;color:var(--suave);line-height:1.25;display:block;margin-top:2px}
+.aprendiendo{font-size:13.5px;color:var(--suave);margin:12px 4px 0;display:none}
+.aprendiendo.ver{display:block}
+
+.emisoras{display:none;gap:8px;flex-wrap:wrap;margin-top:18px}
+.emisoras.ver{display:flex}
+.emisoras a{padding:8px 14px;border-radius:999px;border:1px solid var(--linea);background:var(--tarjeta);
+  color:var(--texto);text-decoration:none;font-size:14px}
+.emisoras a.actual{background:var(--texto);color:var(--fondo);border-color:var(--texto)}
+
+details{margin-top:14px;background:var(--tarjeta);border:1px solid var(--linea);border-radius:16px;padding:0 16px}
+summary{cursor:pointer;padding:14px 0;font-weight:600;list-style:none;display:flex;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"›";margin-left:auto;color:var(--suave);font-size:22px;line-height:1;
+  transform:rotate(90deg);transition:transform .15s}
+details[open] summary::after{transform:rotate(-90deg)}
+details .dentro{padding:0 0 14px;font-size:14.5px;color:var(--suave)}
+details p{margin:0 0 10px}
+ol.silencios{list-style:none;margin:0;padding:0}
+ol.silencios li{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--linea);
+  color:var(--texto);font-variant-numeric:tabular-nums}
+ol.silencios li:first-child{border-top:0}
+ol.silencios li span{color:var(--suave)}
+.vacio{color:var(--suave)}
+footer{text-align:center;font-size:12.5px;color:var(--suave);margin-top:22px}
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--acento)"/>
+      <path d="M9 13v6M13 10v12M17 14v4" stroke="var(--acento-texto)" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M21 12l5 8M26 12l-5 8" stroke="var(--acento-texto)" stroke-width="2.4" stroke-linecap="round"/></svg>
+    <b>RadioBlock</b>
+    <span id="retraso"></span>
+  </header>
+
+  <section class="tarjeta reproductor">
+    <h1 class="emisora" id="emisora">Radio</h1>
+    <div class="estado" id="estado"><i class="punto"></i><span id="estadoTexto">Conectando…</span></div>
+
+    <button class="boton" id="boton" aria-label="Escuchar">
+      <svg class="play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+      <svg class="pausa" viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>
+    </button>
+
+    <div class="volumen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+      <input type="range" id="volumen" min="0" max="1" step="0.01" value="1" aria-label="Volumen">
+    </div>
+
+    <div class="aviso mudo" id="aviso" role="status">
+      <div class="barras"><i></i><i></i><i></i><i></i></div>
+      <div><b>Anuncios silenciados</b><small id="avisoTexto">La radio vuelve en cuanto acaben.</small></div>
+    </div>
+  </section>
+
+  <div class="cifras">
+    <div class="cifra"><b id="minutos">–</b><span>minutos sin anuncios hoy</span></div>
+    <div class="cifra"><b id="bloques">–</b><span>bloques tapados hoy</span></div>
+    <div class="cifra"><b id="conoce">–</b><span>anuncios conocidos</span></div>
+  </div>
+  <p class="aprendiendo" id="aprendiendo">Está aprendiendo esta emisora: descubre los anuncios al oírlos repetirse, así que los primeros días se cuelan más.</p>
+
+  <nav class="emisoras" id="emisoras" aria-label="Emisoras"></nav>
+
+  <details>
+    <summary>Lo que ha silenciado hoy</summary>
+    <div class="dentro"><ol class="silencios" id="silencios"></ol></div>
+  </details>
+  <details>
+    <summary>Cómo funciona</summary>
+    <div class="dentro">
+      <p>Oyes la emisora en directo con un minuto de retraso. Ese minuto le basta para reconocer cada anuncio antes de que llegue a tus oídos y silenciar el bloque entero.</p>
+      <p>Aprende solo: lo que se repite a lo largo del día se transcribe y un modelo de lenguaje decide si es publicidad o programa. Nadie revisa nada a mano.</p>
+      <p>Si en una hora llevara más de 25 minutos en silencio, vuelve el sonido por si se ha equivocado.</p>
+    </div>
+  </details>
+
+  <footer id="pie"></footer>
+</main>
+
+<audio id="audio" preload="none"></audio>
+<script>
+const $ = id => document.getElementById(id);
+const audio = $('audio'), app = $('app');
+let quiere = false, reintento = 1000, ultimo = null, temporizador = null;
+
+// --- reproduccion: siempre una conexion nueva al directo (si no, el navegador sigue un audio viejo)
+function conectar(){
+  audio.src = '/directo.mp3?t=' + Date.now();
+  app.classList.add('cargando');
+  audio.play().catch(() => {});
+}
+function escuchar(){ quiere = true; reintento = 1000; conectar(); pintarBoton(); }
+function parar(){
+  quiere = false; audio.pause(); audio.removeAttribute('src'); audio.load();
+  app.classList.remove('cargando'); pintarBoton();
+}
+function pintarBoton(){
+  app.classList.toggle('sonando', quiere);
+  $('boton').setAttribute('aria-label', quiere ? 'Parar' : 'Escuchar');
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = quiere ? 'playing' : 'paused';
+}
+$('boton').onclick = () => quiere ? parar() : escuchar();
+audio.addEventListener('playing', () => { app.classList.remove('cargando'); reintento = 1000; });
+function caida(){
+  if (!quiere) return;
+  app.classList.add('cargando');
+  setTimeout(() => { if (quiere) conectar(); }, reintento);
+  reintento = Math.min(reintento * 2, 15000);
+}
+audio.addEventListener('error', caida);
+audio.addEventListener('ended', caida);
+audio.addEventListener('stalled', () => { if (quiere && audio.paused) caida(); });
+
+const vol = $('volumen');
+try { vol.value = localStorage.getItem('rb-volumen') ?? 1; } catch (e) {}
+audio.volume = +vol.value;
+vol.oninput = () => { audio.volume = +vol.value; try { localStorage.setItem('rb-volumen', vol.value); } catch (e) {} };
+
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('play', escuchar);
+  navigator.mediaSession.setActionHandler('pause', parar);
+  navigator.mediaSession.setActionHandler('stop', parar);
+}
+
+// --- estado del servicio
+function minSeg(s){ s = Math.round(s); return s < 60 ? s + ' s' : Math.floor(s/60) + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : ''); }
+function pintar(e){
+  ultimo = e;
+  const nombre = e.nombre || e.radio;
+  $('emisora').textContent = nombre;
+  $('retraso').textContent = 'Retraso ' + Math.round(e.retraso_s) + ' s';
+  const est = $('estado');
+  est.className = 'estado ' + (e.conectado ? 'vivo' : 'cortado');
+  $('estadoTexto').textContent = e.conectado ? 'En directo, sin anuncios' : 'Sin señal de la emisora; reintentando';
+  const mudo = e.suena === 'silencio';
+  $('aviso').classList.toggle('ver', mudo);
+  $('avisoTexto').textContent = mudo && e.mudo_desde_s != null
+    ? 'Silenciando desde hace ' + minSeg(e.mudo_desde_s) + '. La radio vuelve en cuanto acaben.'
+    : 'La radio vuelve en cuanto acaben.';
+  document.title = (mudo ? '🔇 ' : '') + nombre + ' · RadioBlock';
+  $('minutos').textContent = (e.minutos_mudos_hoy ?? 0).toLocaleString('es-ES');
+  $('bloques').textContent = e.bloques_hoy ?? 0;
+  $('conoce').textContent = (e.indice?.A ?? 0).toLocaleString('es-ES');
+  $('aprendiendo').classList.toggle('ver', (e.indice?.A ?? 0) < 30);
+  const lista = (e.silencios_hoy || []).map(s => `<li>${s.desde.slice(11,16)} – ${s.hasta.slice(11,16)}<span>${minSeg(s.segundos)}</span></li>`);
+  if (mudo && e.mudo_inicio) lista.unshift(`<li>${e.mudo_inicio.slice(11,16)} – ahora<span>${minSeg(e.mudo_desde_s || 0)}</span></li>`);
+  $('silencios').innerHTML = lista.length ? lista.join('') : '<li class="vacio">Todavía nada hoy.</li>';
+  $('pie').textContent = e.oyentes ? (e.oyentes === 1 ? '1 persona escuchando' : e.oyentes + ' personas escuchando') : '';
+  if ('mediaSession' in navigator && window.MediaMetadata) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: nombre, artist: mudo ? 'Anuncios silenciados' : 'Sin anuncios · RadioBlock',
+      artwork: [{ src: '/icono.svg', sizes: 'any', type: 'image/svg+xml' }] });
+  }
+  pintarEmisoras(e);
+}
+async function actualizar(){
+  try { pintar(await (await fetch('/estado.json', { cache: 'no-store' })).json()); }
+  catch (x) { $('estado').className = 'estado cortado'; $('estadoTexto').textContent = 'Sin conexión con RadioBlock'; }
+  clearTimeout(temporizador);
+  temporizador = setTimeout(actualizar, quiere && !document.hidden ? 4000 : 20000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) actualizar(); });
+
+// --- otras emisoras: cada una es su propio servicio en su puerto; solo se ensenan las que responden
+let emisorasVistas = null;
+async function pintarEmisoras(e){
+  if (emisorasVistas || !e.emisoras || e.emisoras.length < 2) return;
+  emisorasVistas = [];
+  const base = location.protocol + '//' + location.hostname + ':';
+  await Promise.all(e.emisoras.map(async r => {
+    if (r.key === e.radio) { emisorasVistas.push({ ...r, actual: true }); return; }
+    try {
+      const c = new AbortController(); setTimeout(() => c.abort(), 2500);
+      const res = await fetch(base + r.puerto + '/estado.json', { signal: c.signal });
+      if (res.ok) emisorasVistas.push(r);
+    } catch (x) {}
+  }));
+  if (emisorasVistas.length < 2) return;
+  emisorasVistas.sort((a, b) => e.emisoras.findIndex(x => x.key === a.key) - e.emisoras.findIndex(x => x.key === b.key));
+  $('emisoras').innerHTML = emisorasVistas.map(r =>
+    `<a href="${base + r.puerto}/" class="${r.actual ? 'actual' : ''}">${r.nombre}</a>`).join('');
+  $('emisoras').classList.add('ver');
+}
+actualizar();
+</script>
+</body>
+</html>

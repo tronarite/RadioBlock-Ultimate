@@ -31,7 +31,8 @@ Resumen de la sección 9 de la guía (registro de avance), que manda si algo no 
 
 | Archivo | Qué hace |
 |---|---|
-| `servicio.py` | Un proceso por emisora: graba, reconoce, silencia con 60 s de retraso y sirve `/directo.mp3` y la página de estado. |
+| `servicio.py` | El backend: un proceso por emisora que graba, reconoce, silencia con 60 s de retraso y sirve la web, `/directo.mp3` y `/estado.json`. |
+| `web/index.html` | La web para escuchar: play, volumen, aviso de anuncios silenciados, cifras del día y selector de emisoras. |
 | `ciclo_catalogo.py` | Vuelta cada 2 h: repetición, catálogo, escaneo, afinado, herencia, transcripción, juez, caducidad, poda y salud. |
 | `catalogo.py` | Catálogo: construir, escanear, afinar, heredar, revisar la conducta, caducar, podar. |
 | `reglas.py` | Reglas de silenciado (de las detecciones a los tramos mudos) y regla del reloj. |
@@ -43,9 +44,10 @@ Resumen de la sección 9 de la guía (registro de avance), que manda si algo no 
 | `audio.py` | Lectura de audio continuo a partir de los clips. |
 | `radios.py` | Emisoras: clave, nombre, URL y puerto. |
 | `cobertura.py` | Mide cuánto de cada bloque tapan los anuncios confirmados. |
-| `arrancar.ps1` | Arranca lo que falte (servicio por emisora y ciclo, con prioridades), en asuka o en el PC. |
+| `arrancar.ps1` | Arranca lo que falte (servicio por emisora y ciclo, con prioridades) en cualquier equipo; opciones `-Datos`, `-Ip`, `-Ffmpeg`, `-EsperaIp`. |
 | `estado.ps1` | Parte de estado: procesos, disco y logs. |
 | `parar.ps1` | Para todo. |
+| `comun.ps1` | Lo que usan `arrancar.ps1` y `estado.ps1` para encontrar Python, ffmpeg, la IP y la carpeta de datos en cualquier equipo. |
 | `pruebas/simular_reglas.py` | Aplica las reglas a las detecciones de un catálogo y mide el resultado. |
 | `pruebas/prueba_motor.py` | Prueba el motor de `servicio.py`; con `--comparar`, frente a las reglas. |
 | `pruebas/juez_ciegas.py` | Prueba a ciegas del juez contra las respuestas del 6-nov. |

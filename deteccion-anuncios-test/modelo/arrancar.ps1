@@ -1,31 +1,25 @@
 <#
-Arranca (en asuka o en el PC shinji) lo que tiene que estar siempre corriendo, si no lo esta ya, y fija su prioridad:
+Arranca en este equipo (cualquier Windows con instalar.ps1 hecho) lo que tiene que estar siempre corriendo,
+si no lo esta ya, y fija su prioridad:
   servicio -> normal  (uno por emisora: graba, silencia y emite; no debe perder audio)
   ciclo    -> baja    (solo usa CPU que nadie mas quiere)
 
   powershell -NoProfile -ExecutionPolicy Bypass -File arrancar.ps1                     # arranca lo que falte y corrige prioridades
   powershell -NoProfile -ExecutionPolicy Bypass -File arrancar.ps1 -Reiniciar          # ademas relanza el ciclo (tras un git pull)
   powershell -NoProfile -ExecutionPolicy Bypass -File arrancar.ps1 -ReiniciarServicio  # ademas relanza los servicios (corta la emision unos segundos)
+Opciones (ver comun.ps1): -Datos <carpeta> (por defecto data\produccion), -Ip <ip>, -Ffmpeg <carpeta>, -EsperaIp <s>.
 
 El servicio sustituye a capture.py: si queda un capture.py corriendo, el servicio no se arranca
 (se avisa; parar el antiguo con parar.ps1).
 Los logs quedan en esta carpeta: servicio_<radio>.log (uno por emisora) y ciclo.log.
 El juez necesita la clave gratuita de Gemini en <datos>\juez.env (RB_JUEZ_KEY=...); si el archivo no existe se crea vacio.
 #>
-param([switch]$Reiniciar, [switch]$ReiniciarServicio)
+param([switch]$Reiniciar, [switch]$ReiniciarServicio, [string]$Datos, [string]$Ip, [string]$Ffmpeg, [int]$EsperaIp = 0)
 
-$modelo = $PSScriptRoot
-# Lo unico que cambia de un equipo a otro. asuka: el servidor. shinji (el PC): pruebas, con los datos de
-# produccion en data\produccion para no tocar el banco de pruebas de data\.
-if (Test-Path (Join-Path $modelo '..\..\.venv-capture\Scripts\python.exe')) {
-    $equipo = 'asuka'; $py = '..\..\.venv-capture\Scripts\python.exe'; $ffmpeg = 'C:\Otros archivos de programa\ffmpeg\bin'
-    $ip = '100.72.42.80'; $datos = Join-Path $modelo 'data'
-} else {
-    $equipo = 'shinji'; $py = '..\.venv\Scripts\python.exe'; $ffmpeg = ''   # ffmpeg: el del PATH o el de winget (servicio.find_ffmpeg)
-    $ip = "$(& 'C:\Program Files\Tailscale\tailscale.exe' ip -4 2>$null | Select-Object -First 1)".Trim()
-    if (-not $ip) { $ip = '100.78.74.20' }   # al iniciar sesion Tailscale puede no estar listo: su IP fija
-    $datos = Join-Path $modelo 'data\produccion'
-}
+. (Join-Path $PSScriptRoot 'comun.ps1') -Datos $Datos -Ip $Ip -Ffmpeg $Ffmpeg -EsperaIp $EsperaIp
+if (-not $py) { 'ERROR: no hay entorno de Python; ejecuta antes instalar.ps1'; exit 1 }
+if ($faltaFfmpeg) { 'ERROR: no encuentro ffmpeg; instalalo (winget install Gyan.FFmpeg) o pasa -Ffmpeg <carpeta>'; exit 1 }
+if ($sinTailscale) { 'AVISO: sin IP de Tailscale; se emite en 127.0.0.1 (solo desde este equipo). Pasa -Ip o -EsperaIp.' }
 New-Item -ItemType Directory -Force $datos | Out-Null
 $envJuez = Join-Path $datos 'juez.env'
 if (-not (Test-Path $envJuez)) {
@@ -35,7 +29,7 @@ if (-not (Test-Path $envJuez)) {
 if (-not (@(Get-Content $envJuez) -match '^\s*RB_JUEZ_KEY\s*=\s*\S')) {
     "AVISO: falta la clave de Gemini en $envJuez; sin ella el juez no confirma anuncios nuevos"
 }
-"equipo $equipo; datos en $datos; emision en http://${ip}:8070/ (cadena_ser)"
+"datos en $datos; emision en http://${ip}:8070/ (cadena_ser)"
 
 function Servicio([string]$radio) {
     @{ script = 'servicio.py'; radio = $radio; args = "--radio $radio --host $ip"; log = "servicio_$radio.log"
@@ -73,7 +67,7 @@ foreach ($t in $tareas) {
     }
     if (-not $ps.Count -and -not $bloqueado) {
         $ruta = if ($ffmpeg) { "set `"PATH=$ffmpeg;%PATH%`" && " } else { '' }
-        $cmd = "cmd /c cd /d `"$modelo`" && $ruta" + "set `"RB_DATA=$datos`" && $py -u $($t.script) $($t.args) >> $($t.log) 2>&1"
+        $cmd = "cmd /c cd /d `"$modelo`" && $ruta" + "set `"RB_DATA=$datos`" && `"$py`" -u $($t.script) $($t.args) >> $($t.log) 2>&1"
         $si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ PriorityClass = [uint32]$codigo[$t.prio] }
         $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
             CommandLine = $cmd; CurrentDirectory = $modelo; ProcessStartupInformation = $si }

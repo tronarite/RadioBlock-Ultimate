@@ -19,11 +19,16 @@ en silencio. Funciona solo: no hay revisión humana. Uso personal, dentro de la 
 
 ## Cómo se usa
 
-- Página de estado (solo informa, con reproductor): `http://<equipo>:8070/`
-- Audio directo para el móvil o cualquier reproductor: `http://<equipo>:8070/directo.mp3`
+Se abre la web en el navegador (móvil u ordenador) y se le da a play:
 
-`<equipo>` es la IP de Tailscale del equipo donde corre: asuka (`100.72.42.80`, el servidor) o el
-PC shinji (`100.78.74.20`, para probar). 8070 es el puerto de Cadena SER.
+- `http://<equipo>:8070/`: la web. Nombre de la emisora, botón de play, volumen, un aviso mientras
+  está silenciando anuncios, cuánto ha silenciado hoy y cuántos anuncios conoce. Se reconecta sola
+  y en el móvil se controla desde la pantalla de bloqueo.
+- `http://<equipo>:8070/directo.mp3`: el mismo audio para cualquier reproductor (VLC, apps de radio).
+
+`<equipo>` es la IP de Tailscale del equipo donde corre (o `127.0.0.1` en el propio equipo). Cada
+emisora tiene su puerto (8070 es Cadena SER); si corren varias, la web muestra un selector.
+La web es `deteccion-anuncios-test/modelo/web/index.html` y la sirve el propio servicio.
 
 ## Añadir una emisora
 
