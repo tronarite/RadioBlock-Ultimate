@@ -30,6 +30,7 @@ def main() -> None:
     a = ap.parse_args()
     data = Path(a.data)
     juez.cargar_env(data)
+    juez.cargar_env(data / "produccion")   # la clave puesta para el servicio del PC tambien vale aqui
     ro = lambda nombre: sqlite3.connect(f"file:{(data / nombre).as_posix()}?mode=ro", uri=True, timeout=30)
     cat = ro("catalogo.db")
     textos = dict(ro("transcripciones.db").execute("SELECT clave, texto FROM t"))

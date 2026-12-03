@@ -11,7 +11,7 @@ if (Test-Path (Join-Path $modelo '..\..\.venv-capture\Scripts\python.exe')) {
 } else {
     $equipo = 'shinji'; $py = '..\.venv\Scripts\python.exe'; $ffmpeg = ''   # ffmpeg: el del PATH o el de winget (servicio.find_ffmpeg)
     $ip = "$(& 'C:\Program Files\Tailscale\tailscale.exe' ip -4 2>$null | Select-Object -First 1)".Trim()
-    if (-not $ip) { $ip = '127.0.0.1' }
+    if (-not $ip) { $ip = '100.78.74.20' }   # al iniciar sesion Tailscale puede no estar listo: su IP fija
     $datos = Join-Path $modelo 'data\produccion'
 }
 $d = $datos
