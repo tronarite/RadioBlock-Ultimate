@@ -3,7 +3,7 @@ Comun a arrancar.ps1 y estado.ps1: donde esta cada cosa en este equipo. No hay n
 lo que no se pase como parametro se busca solo.
   -Datos   carpeta de datos (por defecto modelo\data\produccion; relativa a modelo\ o absoluta)
   -Ip      IP en la que se emite (por defecto la de Tailscale; si no hay, 127.0.0.1 = solo este equipo)
-  -Ffmpeg  carpeta con ffmpeg.exe (por defecto el del PATH, el de winget o el de C:\ffmpeg\bin y similares)
+  -Ffmpeg  carpeta con ffmpeg.exe (por defecto <datos>\ffmpeg\bin si existe; si no, el del PATH, el de winget o C:\ffmpeg\bin y similares)
   -EsperaIp segundos que se espera a que Tailscale de su IP (para el arranque automatico)
 #>
 param([string]$Datos, [string]$Ip, [string]$Ffmpeg, [int]$EsperaIp = 0)
@@ -19,10 +19,14 @@ if ($py) { $py = (Resolve-Path $py).Path }
 if (-not $Datos) { $Datos = 'data\produccion' }
 $datos = if ([System.IO.Path]::IsPathRooted($Datos)) { $Datos } else { Join-Path $modelo $Datos }
 
-# ffmpeg: '' si ya lo encuentra servicio.py (PATH o winget); si no, una carpeta para anadir al PATH
+# ffmpeg: '' si ya lo encuentra servicio.py (PATH o winget); si no, una carpeta para anadir al PATH.
+# Si la carpeta de datos trae su propio ffmpeg (<datos>\ffmpeg\bin), manda ese: la huella depende de la
+# version de ffmpeg y el catalogo solo reconoce el audio decodificado con la misma con la que se hizo.
 $ffmpeg = ''
 if ($Ffmpeg) {
     $ffmpeg = $Ffmpeg
+} elseif (Test-Path (Join-Path $datos 'ffmpeg\bin\ffmpeg.exe')) {
+    $ffmpeg = Join-Path $datos 'ffmpeg\bin'
 } elseif (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -and
           -not (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Gyan.FFmpeg*\*\bin\ffmpeg.exe" -ErrorAction SilentlyContinue)) {
     $ffmpeg = @('C:\ffmpeg\bin', 'C:\Program Files\ffmpeg\bin', 'C:\Otros archivos de programa\ffmpeg\bin') |
