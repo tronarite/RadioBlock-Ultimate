@@ -1,7 +1,7 @@
 """Ciclo continuo del catalogo (pensado para dejarlo corriendo en un servidor).
 
 Trabaja sobre su propia base (data/catalogo.db) para no competir por el
-bloqueo de SQLite con capture.py, que escribe en data/modelo.db. En cada
+bloqueo de SQLite con servicio.py, que escribe en data/modelo.db. En cada
 vuelta: copia los clips nuevos, busca repeticiones, actualiza el catalogo,
 escanea el audio nuevo, afina, da audio a las entradas, hereda veredictos, transcribe,
 llama al juez, aplica sus veredictos y poda lo antiguo. Cada fase deja en el log lo que tarda.

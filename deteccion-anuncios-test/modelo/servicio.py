@@ -15,8 +15,11 @@ from __future__ import annotations
 import argparse
 import bisect
 import datetime as dt
+import glob
 import json
+import os
 import queue
+import shutil
 import sqlite3
 import subprocess
 import threading
@@ -32,7 +35,6 @@ import fingerprint as fp
 import radios as radios_mod
 import reglas
 import store
-from capture import find_ffmpeg
 
 SR = store.SAMPLE_RATE
 WIN_S, HOP_S = 15.0, 2.5        # ventana de reconocimiento y cada cuanto se analiza (como en_vivo.py)
@@ -41,6 +43,18 @@ RETRASO_S = 60.0
 FUSIBLE_S = 25 * 60             # maximo de silencio en cualquier hora seguida
 OLVIDO_S = 15 * 60              # las detecciones que acabaron hace mas de esto ya no influyen
 INDICE_DIAS = 7                 # el indice carga lo que ha sonado en los ultimos dias
+
+
+def find_ffmpeg() -> str:
+    """ffmpeg del PATH o, en un PC con winget, el de Gyan.FFmpeg. (Venia de capture.py, ya retirado.)"""
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    pattern = os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg*\**\bin\ffmpeg.exe")
+    hits = glob.glob(pattern, recursive=True)
+    if hits:
+        return hits[0]
+    raise SystemExit("ffmpeg no encontrado (instala con: winget install Gyan.FFmpeg)")
 
 
 def umbral_vivo(indice, eid):
@@ -277,7 +291,7 @@ class Registro:
 
 class Grabador:
     """Guarda lo que llega en clips de CLIP_SECONDS s (data/clips/<radio>/AAAAMMDD_HHMMSS.wav) y su fila en
-    modelo.db, como hacia capture.py: el ciclo aprende de ellos. Una sola decodificacion (trampa 1)."""
+    modelo.db (lo que antes hacia capture.py): el ciclo aprende de ellos. Una sola decodificacion (trampa 1)."""
 
     def __init__(self, radio: str, reloj: Reloj):
         self.radio, self.reloj = radio, reloj

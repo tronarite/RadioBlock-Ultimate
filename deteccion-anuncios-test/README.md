@@ -1,85 +1,86 @@
-# Detección de anuncios (Cadena SER) — banco de pruebas
+# deteccion-anuncios-test
 
-Objetivo: reconocer los bloques de publicidad de Cadena SER y silenciarlos enteros.
-El método es un **catálogo de anuncios que se aprende solo**: el audio que se repite a lo
-largo del día (cuñas, promos) entra al catálogo, el catálogo se busca en el audio nuevo y
-cada entrada se revisa una vez (Sí = anuncio, No = radio o promo de la SER).
+Aquí está el código que reconoce y silencia los bloques de anuncios (`modelo/`), sus pruebas sin
+conexión (`modelo/pruebas/`) y el plan de trabajo (`docs/GUIA_IA.md`). Qué es el producto y cómo
+se opera asuka: [README raíz](../README.md).
 
-## Estado: en pausa desde el 2026-11-06
+## Estado a 26-nov-2026
 
-- **Todo parado.** asuka ya no graba ni aprende (se paró con `asuka_parar.ps1`) y en el PC no
-  corre nada.
-- **Datos guardados** en el repo privado `tronarite/RadioBlock-datos` (bases, audio de las 1.390
-  entradas, logs y veredictos), y copia completa en el PC en `modelo/data/archivo-2026-11-06/`
-  (git la ignora), que además tiene la grabación de la SER del 4 al 6-nov (7,7 GB). Su README
-  explica cómo restaurarlo.
-- **Catálogo al parar**: 280 anuncios confirmados, 826 en lista negra y 1.011 sin revisar. Los
-  confirmados tapaban el **33 %** del tiempo de los bloques; casi todo lo demás eran entradas
-  sin revisar (solo un 3 % sin ninguna entrada).
-- **Ritmo medido**: cada anuncio suena ~3 veces al día, así que una campaña entra al catálogo en
-  1-2 días; los anuncios de entre semana estaban casi todos en las primeras 24 h.
-- **Si se retoma dentro de años**, los anuncios serán otros: el catálogo de 2026 solo sirve de
-  referencia. Lo práctico es volver a grabar (paso 0) y seguir.
-- **Reglas que ya funcionan**: nada de menos de 6 s entra al catálogo (sintonías, la hora); un
-  "No" vale para todas las copias de ese audio; las respuestas nuevas heredan las anteriores.
-- **Silenciador en vivo** (`en_vivo.py`): con audio de asuka tapa al 100 % los anuncios conocidos
-  y rellena el hueco entre dos seguidos (±1 s). **En el PC no reconoce nada**: el mismo directo
-  da otra huella con el ffmpeg 9 del PC (3 % de hashes alineados, umbral 10 %); en asuka, con
-  ffmpeg 7.1, da 36 %. Por eso tiene que ir en asuka.
+Resumen de la sección 9 de la guía (registro de avance), que manda si algo no coincide.
 
-## Lo que falta
+| Tarea | Estado |
+|---|---|
+| T0-T5 | Hechas: banco de pruebas en el PC, vuelta del ciclo medida y aligerada, transcripción completa, juez (prueba a ciegas 88 % de los anuncios), caducidad y varias emisoras. Tras T4/T5 los confirmados tapan el 98 % del tiempo de los bloques. |
+| T6 Motor | Pruebas sintéticas y velocidad pasan (3 h en 2,4 min). La comparación de 3 h reales no llega al 90 % pedido (75,7 %): el escaneo sin conexión apunta cada detección con la duración entera de la entrada aunque solo suene un trozo; del audio que coincide de verdad, el servicio deja mudo el 94 %. Se decide al escuchar (T7-1). |
+| T7 Servicio | Hecho en `servicio.py` (ingesta, grabación, MP3, HTTP). En el PC: directo real, clips cada 10,000 s, recuperación tras cortar la entrada, dos oyentes a la vez y memoria estable (~191 MB en 34 min). Falta la comprobación 1: que el usuario lo escuche diez minutos. |
+| T8 Autocorrección | La salud ya va en cada vuelta. La regla de conducta no se llama: degrada 79 anuncios en el catálogo de después de T4 (máximo pedido, 5); contando las promos (P) como vecinas, 0. Pendiente de decisión del usuario. |
+| T9 Despliegue | Scripts de asuka preparados, sin ejecutar. Falta el permiso del usuario, arrancar asuka y la clave gratuita de Gemini. |
+| T10 Escuchar | Pendiente (tres días con el usuario). |
+| T11 Cierre | Pendiente. Adelantado: retirada de `backend/`, de la revisión manual y del piloto `en_vivo.py`. También `capture.py` (su `find_ffmpeg` está ya en `servicio.py`). Queda el arranque automático y el merge a `main`. |
 
-> **Plan vigente (2026-11-15): [`docs/GUIA_IA.md`](docs/GUIA_IA.md).** Tiene el estado comprobado,
-> el diseño final y las tareas T0-T12 con su comprobación. Los pasos de abajo son el plan del
-> 6-nov (con revisión manual), que quedó superado.
+## Lo que tiene que hacer el usuario para seguir
 
-### Plan del 6-nov (superado): 4 pasos y uno previo
+1. **Decidir la regla de conducta** (T8): dejarla fuera, o contar las promos como vecinas (degrada 0).
+2. **Crear la clave gratuita** en Google AI Studio y ponerla él mismo en
+   `deteccion-anuncios-test\modelo\data\juez.env` de asuka (guía, 6.6):
+   ```
+   RB_JUEZ_URL=https://generativelanguage.googleapis.com/v1beta/openai
+   RB_JUEZ_KEY=
+   RB_JUEZ_MODELO=gemini-3.8-flash
+   ```
+3. **Dar permiso para arrancar asuka** (T9). Ojo: la primera vuelta con retención de 3 días borra
+   los clips antiguos de asuka (unos 53 GB; hay copia de 2 días en el PC).
+4. **Escuchar**: diez minutos de la prueba con clips grabados (T7-1) y tres días de uso normal (T10).
 
-0. **Volver a ponerlo en marcha.** En asuka (u otra máquina Windows con Python, el venv de
-   `requirements.txt` y ffmpeg 7.1; ojo: con otro ffmpeg la huella cambia) arrancar con
-   `asuka_arrancar.ps1` (lleva rutas de asuka: adaptarlas si es otra máquina) y dejarlo 3-4 días
-   que incluyan un fin de semana. Para seguir con los datos de 2026, restaurar el archivo.
-1. **Revisar lo acumulado.** En asuka `python ia_pendientes.py --n 150 > p.json`; Claude
-   clasifica por el texto, tú apruebas la tabla y se guarda con `python ia_aplicar.py v.json`.
-   Los dudosos, de oído en la web. Medir con `python cobertura.py`.
-   *Hecho cuando* los confirmados tapan ≥ 85 % del tiempo de los bloques.
-2. **Silenciador en asuka.** `en_vivo.py` corriendo en asuka, con los confirmados leídos de
-   `catalogo.db` (sin exportar) y el audio ya silenciado servido por HTTP en Tailscale, para
-   escucharlo en el móvil o el PC. *Hecho cuando* se oye desde el móvil y un bloque real sale
-   mudo entero.
-3. **Ajustar escuchando.** Uno o dos días de uso: lo que se cuela se confirma; si corta radio,
-   se ajustan `RELLENO_S` y los márgenes. *Hecho cuando* pasa un día sin anuncios audibles ni
-   cortes de programa.
-4. **Cerrar.** Arranque automático en asuka (tarea programada que llama a
-   `asuka_arrancar.ps1`), retirar lo antiguo (`backend/` de la raíz, scripts de prueba), README
-   raíz con el método final y merge `beta` → `main`.
-
-## Operar asuka
-
-Desde `deteccion-anuncios-test\modelo` en asuka:
-
-- Estado: `powershell -NoProfile -ExecutionPolicy Bypass -File asuka_estado.ps1`
-- Arrancar lo que falte / relanzar tras `git pull`: `... -File asuka_arrancar.ps1 [-Reiniciar]`
-  (captura en prioridad normal, web por debajo de lo normal, ciclo en baja; la captura nunca se
-  relanza si ya corre).
-- Parar todo: `... -File asuka_parar.ps1`.
-
-## Archivos (`modelo/`)
+## Archivos de `modelo/`
 
 | Archivo | Qué hace |
 |---|---|
-| `capture.py` | Graba la radio en clips de 10 s (`--minutes 0` = sin límite). |
-| `store.py`, `audio.py` | Base SQLite y lectura de audio continuo. |
+| `servicio.py` | Un proceso por emisora: graba, reconoce, silencia con 60 s de retraso y sirve `/directo.mp3` y la página de estado. |
+| `ciclo_catalogo.py` | Vuelta cada 2 h: repetición, catálogo, escaneo, afinado, herencia, transcripción, juez, caducidad, poda y salud. |
+| `catalogo.py` | Catálogo: construir, escanear, afinar, heredar, caducar, podar (y `revisar_conducta`, sin llamar). |
+| `reglas.py` | Reglas de silenciado (de las detecciones a los tramos mudos) y regla del reloj. |
+| `juez.py` | Decide si cada entrada transcrita es anuncio (reloj + modelo de lenguaje gratuito). |
+| `ia_transcribir.py` | Transcribe las entradas pendientes con faster-whisper; lo llama el ciclo. |
 | `fingerprint.py` | Huella acústica tipo Shazam. |
 | `segments_repeat.py` | Encuentra audio que se repite en momentos distintos. |
-| `catalogo.py` | Catálogo: construir, escanear, afinar, heredar, caducar. |
-| `ciclo_catalogo.py` | Bucle del servidor: repetición, catálogo, escaneo, afinado, respuestas, transcripción, juez. |
-| `ia_transcribir.py` | Transcribe las entradas pendientes (faster-whisper); lo llama el ciclo. |
-| `juez.py` | Juez automático: decide si cada entrada transcrita es anuncio (regla del reloj + modelo de lenguaje gratuito); lo llama el ciclo. Ver `docs/DISENO_PRODUCTO.md`. |
-| `cobertura.py` | Mide cuánto de cada bloque tapan los confirmados. |
-| `reglas.py` | Reglas de silenciado (funciones puras): de las detecciones a los tramos mudos. `pruebas/simular_reglas.py` las mide sobre un catálogo. |
-| `asuka_arrancar.ps1`, `asuka_estado.ps1`, `asuka_parar.ps1` | Arranque con prioridades, parte de estado y parada en asuka. |
-| `pruebas/` | Comprobaciones sin conexión: reglas sobre un catálogo, motor del servicio y juez a ciegas (ver su README). |
+| `store.py` | Bases SQLite de clips y tramos. |
+| `audio.py` | Lectura de audio continuo a partir de los clips. |
+| `radios.py` | Emisoras: clave, nombre, URL y puerto. |
+| `cobertura.py` | Mide cuánto de cada bloque tapan los anuncios confirmados. |
+| `asuka_arrancar.ps1` | Arranca en asuka lo que falte (servicio por emisora y ciclo, con prioridades). |
+| `asuka_estado.ps1` | Parte de estado de asuka: procesos, disco y logs. |
+| `asuka_parar.ps1` | Para todo en asuka. |
+| `pruebas/simular_reglas.py` | Aplica las reglas a las detecciones de un catálogo y mide el resultado. |
+| `pruebas/prueba_motor.py` | Prueba el motor de `servicio.py`; con `--comparar`, frente a las reglas. |
+| `pruebas/juez_ciegas.py` | Prueba a ciegas del juez contra las respuestas del 6-nov. |
 
-Requisitos: `pip install -r requirements.txt` (más `ffmpeg` en el PATH para grabar).
-El historial de las primeras pruebas (una app Docker ya retirada) se retiró en T11; queda en el historial de git.
+Detalle de las pruebas en `modelo/pruebas/README.md`.
+
+## Repetir las pruebas en el PC
+
+Desde `deteccion-anuncios-test\modelo`, con el Python de `deteccion-anuncios-test\.venv`
+(instalado con `..\requirements.txt`). `data\base-t0\` es el catálogo del 6-nov y `data\catalogo.db`
+el de después de T5.
+
+```
+..\.venv\Scripts\python.exe reglas.py                                          # reglas: autoprueba correcta
+..\.venv\Scripts\python.exe cobertura.py --bd data\base-t0\catalogo.db          # 33 % / 64 % / 3 %
+..\.venv\Scripts\python.exe pruebas\simular_reglas.py --bd data\base-t0\catalogo.db --ocultar 0.5
+                                                                                # A=1807 P=9218 N=3890; 70 %
+..\.venv\Scripts\python.exe cobertura.py                                        # catálogo actual: 98 %
+..\.venv\Scripts\python.exe pruebas\prueba_motor.py                             # pruebas sintéticas del motor
+..\.venv\Scripts\python.exe servicio.py --radio cadena_ser --fuente data\clips\cadena_ser --desde 20261106_080000 --hasta 20261106_110000 --sin-http --sin-grabar --csv data\pruebas\silencios_t6.csv
+..\.venv\Scripts\python.exe pruebas\prueba_motor.py --comparar data\pruebas\silencios_t6.csv
+..\.venv\Scripts\python.exe pruebas\juez_ciegas.py                              # necesita modelo de lenguaje
+```
+
+El CSV de silencios se añade al final: bórralo antes de repetir la comparación. `juez_ciegas.py`
+no es sin conexión: en el PC usa OmniRoute y en asuka, Gemini (`data\juez.env`).
+
+## Datos
+
+- Todo lo privado vive en `modelo/data/`, que git ignora (repo público: nada de audio, bases ni claves).
+- `modelo/data/archivo-2026-11-06/` es la copia completa del 6-nov (bases, entradas y grabación
+  del 4 al 6-nov): **solo lectura**. Se trabaja sobre copias (`data/base-t0/`, `data/despues-t4/`).
+- Copia de seguridad en el repo privado `tronarite/RadioBlock-datos`.
