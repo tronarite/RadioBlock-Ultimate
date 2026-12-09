@@ -55,6 +55,7 @@ Resumen de la sección 9 de la guía (registro de avance), que manda si algo no 
 | `pruebas/prueba_http.py` | Las rutas HTTP del servicio y las cifras de `estado.json`. |
 | `pruebas/prueba_audio.py` | La lectura de audio con clips que faltan o están rotos. |
 | `pruebas/prueba_transcribir.py` | La transcripción con el audio de una entrada roto. |
+| `pruebas/prueba_reglas.py` | Las reglas de silenciado con miles de casos al azar. |
 
 Detalle de las pruebas en `modelo/pruebas/README.md`.
 
@@ -78,6 +79,7 @@ el de después de T5.
 ..\.venv\Scripts\python.exe pruebas\prueba_http.py                              # rutas y estado.json
 ..\.venv\Scripts\python.exe pruebas\prueba_audio.py                             # clips que faltan o rotos
 ..\.venv\Scripts\python.exe pruebas\prueba_transcribir.py                       # wav de entrada roto
+..\.venv\Scripts\python.exe pruebas\prueba_reglas.py                            # reglas con casos al azar
 ```
 
 El CSV de silencios se añade al final: bórralo antes de repetir la comparación. `juez_ciegas.py`
