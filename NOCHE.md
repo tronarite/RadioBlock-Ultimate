@@ -44,6 +44,10 @@
   tiene tiempo máximo por defecto; lo comprobé con los dos ffmpeg y a los 75 s seguían bloqueados. Ahora,
   con 30 s sin audio, el servicio lo da por cortado y reconecta. La prueba nueva `pruebas/prueba_corte.py`
   usa una radio local que se atasca: falla con el código viejo y pasa con el nuevo.
+- Vuelta 11: **`estado.ps1` en una instalación nueva.** Antes de la primera vuelta del ciclo no existe
+  `ciclo.log`, y el script mostraba dos errores en rojo. Ahora dice «todavía no hay ciclo.log». Lo
+  probé con una copia del script en una carpeta sin logs y con datos vacíos. `parar.ps1` lo revisé
+  leyéndolo, sin ejecutarlo: pararía también la instalación de prueba del PC. No encontré fallos.
 
 **A medias:** nada.
 
@@ -62,7 +66,7 @@ Para integrarlo: `git merge noche/2026-12-09` estando en `beta`.
 arrancaría el servicio de verdad. Solo se ha probado `comun.ps1`, que es donde estaba el fallo.
 
 **Siguiente paso:** revisar `catalogo.py` en sus casos límite (catálogo vacío, entradas sin
-detecciones, radio sin audio) y `parar.ps1` y `estado.ps1` sin nada corriendo o sin logs.
+detecciones, radio sin audio).
 
 ## Estado de las pruebas al empezar (9-dic)
 
@@ -88,3 +92,4 @@ No se ha arrancado el servicio ni el ciclo. `data/produccion` es el despliegue d
 | 8 | `ia_transcribir.py` con un wav de entrada roto | Fallo: `av.error.InvalidDataError` paraba el script, y la entrada rota era siempre la primera (ordena por `n_matches`). Arreglado: try por archivo, aviso en el log, sin guardar nada (se reintenta). `prueba_transcribir`: 3 fallos antes y correcta después (modelo `small` de la caché, `HF_HUB_OFFLINE=1`). Commit `9602b3e`. |
 | 9 | `reglas.py` con entradas raras | Fuzz de 30 000 casos (hasta 12 detecciones A/P/N, solapadas, desordenadas, de duración cero o negativa): 0 fallos en las 5 propiedades. Sin cambios en el código. Prueba fija `prueba_reglas.py` con semilla 1 y 5000 casos (0,5 s), que también comprueba que detecta un `planificar` roto. Commit `9c50d3e`. |
 | 10 | El servicio ante cortes del directo | Medido con un servidor local que manda 4,5 s de MP3 y se calla sin cerrar: con ffmpeg 9 y 7.1 la lectura sigue bloqueada a los 75 s; con `-rw_timeout` ffmpeg reconecta solo, pero sin que el servicio vuelva a anclar el reloj. Arreglado con un hilo `vigilar` (30 s sin audio → mata ese ffmpeg → corte normal de `directo()`). `prueba_corte` falla antes (1 conexión) y pasa después (reconecta a los 10 s con el límite en 5 s); `prueba_motor` y `prueba_http` correctas. La deriva del reloj con `-reconnect` queda en IDEAS. Commit `2c773f1`. |
+| 11 | `estado.ps1` y `parar.ps1` en casos límite | `estado.ps1` con una carpeta de datos vacía: correcto. Copiado a una carpeta sin `ciclo.log`: dos errores `PathNotFound` en rojo. Arreglado con `Test-Path`; comprobado sin logs y con los logs del repo, y la sintaxis de los `.ps1` sin errores. `parar.ps1` solo leído (ejecutarlo pararía la instalación de prueba de `data\produccion`): sin procesos termina con «quedan corriendo: 0», sin fallos a la vista. Commit `1532a51`. |
