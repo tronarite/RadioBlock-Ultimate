@@ -53,6 +53,11 @@
   comandos `build`, `afinar` y `caducar` ya respondían bien. También probé con 20 000 casos al azar
   las funciones que deciden dónde cortar un bloque (`consenso`, `cortes_confirmados` y `pausas`): no
   hubo ningún fallo.
+- Vuelta 13: **si un clip no se podía guardar, se paraba el servicio entero.** Bastaba con que el ciclo
+  tuviera `modelo.db` bloqueada más de 5 s (por ejemplo, al borrar clips viejos), con que faltara la
+  carpeta de clips o con que se llenara el disco. Ahora se pierde solo ese clip, se avisa en el log y
+  la radio sigue sonando; si alguien borró la carpeta, se vuelve a crear. La prueba nueva
+  `pruebas/prueba_grabador.py` falla en 5 comprobaciones con el código viejo y pasa con el nuevo.
 
 **A medias:** nada.
 
@@ -70,8 +75,8 @@ Para integrarlo: `git merge noche/2026-12-09` estando en `beta`.
 **Sin verificar (vuelta 3):** `arrancar.ps1` no se ha ejecutado de punta a punta. Si algo fallara,
 arrancaría el servicio de verdad. Solo se ha probado `comun.ps1`, que es donde estaba el fallo.
 
-**Siguiente paso:** revisar `ciclo_catalogo.py` ante fallos de disco o una base de datos
-bloqueada (por ejemplo, el servicio leyendo mientras el ciclo escribe).
+**Siguiente paso:** revisar las otras excepciones que pueden salir del bucle del directo (el
+codificador MP3 si su ffmpeg muere, el registro de silencios con el disco lleno).
 
 ## Estado de las pruebas al empezar (9-dic)
 
@@ -99,3 +104,4 @@ No se ha arrancado el servicio ni el ciclo. `data/produccion` es el despliegue d
 | 10 | El servicio ante cortes del directo | Medido con un servidor local que manda 4,5 s de MP3 y se calla sin cerrar: con ffmpeg 9 y 7.1 la lectura sigue bloqueada a los 75 s; con `-rw_timeout` ffmpeg reconecta solo, pero sin que el servicio vuelva a anclar el reloj. Arreglado con un hilo `vigilar` (30 s sin audio → mata ese ffmpeg → corte normal de `directo()`). `prueba_corte` falla antes (1 conexión) y pasa después (reconecta a los 10 s con el límite en 5 s); `prueba_motor` y `prueba_http` correctas. La deriva del reloj con `-reconnect` queda en IDEAS. Commit `2c773f1`. |
 | 11 | `estado.ps1` y `parar.ps1` en casos límite | `estado.ps1` con una carpeta de datos vacía: correcto. Copiado a una carpeta sin `ciclo.log`: dos errores `PathNotFound` en rojo. Arreglado con `Test-Path`; comprobado sin logs y con los logs del repo, y la sintaxis de los `.ps1` sin errores. `parar.ps1` solo leído (ejecutarlo pararía la instalación de prueba de `data\produccion`): sin procesos termina con «quedan corriendo: 0», sin fallos a la vista. Commit `1532a51`. |
 | 12 | `catalogo.py` en casos límite | Los 4 comandos con `RB_DATA` vacío: `build`, `afinar` y `caducar` correctos; `scan` → `TypeError` (`radio_span` devuelve None). Arreglado con aviso y salida. Fuzz de 20 000 casos de `consenso`/`cortes_confirmados` (rangos al revés, negativos, vacíos) y `pausas` (audio vacío, mudo, constante, ruido, rangos invertidos): 0 fallos; una pausa sembrada a 4 s se detecta en 4,05 s. Commit `d1f59e4`. |
+| 13 | Bases bloqueadas y fallos de disco entre ciclo y servicio | El ciclo usa su propia `catalogo.db` y es el único que escribe en ella (transcripción y juez la abren en solo lectura). Pero el `Grabador` del servicio escribe en `modelo.db` con 5 s de espera (`store.conn`), y el ciclo la adjunta y borra clips en ella; cualquier excepción del grabador salía de `directo()`, que solo captura `KeyboardInterrupt`, y `arrancar.ps1` no lo vuelve a levantar. Arreglado: se captura `OSError`/`sqlite3.Error` al guardar un clip, con rollback y aviso, y `mkdir` antes de escribir. `prueba_grabador` falla 5/8 antes y pasa 8/8 después; `prueba_http`, `prueba_corte` y `prueba_motor` correctas. Commit `fe1300c`. |
