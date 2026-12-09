@@ -21,9 +21,14 @@ Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'python.exe' -and $_.
         ($_.CommandLine -replace '^.*?python\.exe"?\s+', '')
 }
 '--- vueltas del ciclo'
-Get-Content (Join-Path $modelo 'ciclo.log') | Select-String '^=== |^vuelta terminada|^error en la vuelta' | Select-Object -Last 6
-'--- ultimas lineas del ciclo'
-Get-Content (Join-Path $modelo 'ciclo.log') -Tail 800 | Select-String -NotMatch '^transcrita|^  entrada [0-9]+:' | Select-Object -Last 8
+$cicloLog = Join-Path $modelo 'ciclo.log'
+if (Test-Path $cicloLog) {
+    Get-Content $cicloLog | Select-String '^=== |^vuelta terminada|^error en la vuelta' | Select-Object -Last 6
+    '--- ultimas lineas del ciclo'
+    Get-Content $cicloLog -Tail 800 | Select-String -NotMatch '^transcrita|^  entrada [0-9]+:' | Select-Object -Last 8
+} else {
+    'todavia no hay ciclo.log (el ciclo no ha corrido nunca aqui)'
+}
 foreach ($l in Get-ChildItem (Join-Path $modelo 'servicio_*.log') -ErrorAction SilentlyContinue) {   # uno por emisora
     "--- ultimas lineas de $($l.Name)"
     Get-Content $l.FullName -Tail 12
