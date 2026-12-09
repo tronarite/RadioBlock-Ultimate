@@ -55,6 +55,7 @@ def aplicar_respuestas(c) -> int:
     cols = {x[1] for x in r.execute("PRAGMA table_info(respuestas)")}
     filas = r.execute("SELECT id, catalog_id, resp, %s FROM respuestas WHERE aplicada=0"
                       % ("fuente" if "fuente" in cols else "'usuario'")).fetchall()
+    noes = []
     for rid, eid, resp, fuente in filas:
         # cada veredicto vale para su entrada; un "No" se extiende ademas a las copias del mismo audio (propagar_negra)
         if eid < 0:   # tramo entre anuncios: la etiqueta la recoge construir() (Si = entrada confirmada, No = lista negra)
@@ -66,10 +67,14 @@ def aplicar_respuestas(c) -> int:
         elif resp == "no":
             c.execute("UPDATE catalog SET estado='lista_negra', confirmado=1, fuente=?, t_veredicto=? WHERE id=?",
                       (fuente, time.time(), eid))
-            n = catalogo.propagar_negra(c, eid)
-            if n:
-                print(f"  'No' a la entrada {eid}: {n} copias mas a lista negra", flush=True)
+            noes.append(eid)
         r.execute("UPDATE respuestas SET aplicada=1 WHERE id=?", (rid,))
+    # los "No" se extienden despues de aplicar todos los veredictos: propagar_negra solo toca entradas sin
+    # confirmar, asi que una copia que el juez decidio en la misma tanda conserva su veredicto, sea cual sea el orden
+    for eid in noes:
+        n = catalogo.propagar_negra(c, eid)
+        if n:
+            print(f"  'No' a la entrada {eid}: {n} copias mas a lista negra", flush=True)
     c.commit()
     r.commit()
     r.close()
