@@ -35,6 +35,10 @@
   por la misma entrada, el juez se habría quedado sin textos nuevos para siempre. Ahora avisa y sigue, y la
   rota se reintenta en la vuelta siguiente. La prueba nueva `pruebas/prueba_transcribir.py` falla con el
   código viejo y pasa con el nuevo.
+- Vuelta 9: **las reglas de silenciado aguantan.** Las probé con 30 000 casos al azar: detecciones
+  solapadas, desordenadas o de duración cero. No incumplieron ni una de las propiedades que deben
+  cumplirse siempre. Queda como prueba fija `pruebas/prueba_reglas.py` (5000 casos, medio segundo).
+  No cambié nada en `reglas.py`.
 
 **A medias:** nada.
 
@@ -53,7 +57,7 @@ Para integrarlo: `git merge noche/2026-12-09` estando en `beta`.
 arrancaría el servicio de verdad. Solo se ha probado `comun.ps1`, que es donde estaba el fallo.
 
 **Siguiente paso:** revisar `catalogo.py` en sus casos límite (catálogo vacío, entradas sin
-detecciones, radio sin audio) y `reglas.py` con detecciones solapadas o desordenadas.
+detecciones, radio sin audio) y el `Motor` de `servicio.py` ante cortes del directo.
 
 ## Estado de las pruebas al empezar (9-dic)
 
@@ -77,3 +81,4 @@ No se ha arrancado el servicio ni el ciclo. `data/produccion` es el despliegue d
 | 6 | Web: accesibilidad y fallos de `estado.json` | Accesibilidad sin fallos claros (botón y volumen con nombre accesible, foco visible, `lang=es`, contraste del texto suave ≈4,5:1 sobre el fondo, el mínimo AA). Fallo: `fetch` sin tiempo máximo. Arreglado con un límite de 8 s; reproducido y comprobado en el navegador con un servidor local colgado y con uno normal. La pausa del sistema queda en IDEAS (riesgo de romper la reconexión). Commit `ef3f1f3`. |
 | 7 | Juez con respuestas en otro formato | Fallo: con claves al revés, `n` como texto o mayúsculas se perdía el lote. Arreglado con `leer_veredictos` (JSON primero, expresión de respaldo). `prueba_juez`: 4 fallos con el código anterior, correcta con el nuevo. Fechas de `toca()` comprobadas: las dos en UTC. Commit `6b96c64`. |
 | 8 | `ia_transcribir.py` con un wav de entrada roto | Fallo: `av.error.InvalidDataError` paraba el script, y la entrada rota era siempre la primera (ordena por `n_matches`). Arreglado: try por archivo, aviso en el log, sin guardar nada (se reintenta). `prueba_transcribir`: 3 fallos antes y correcta después (modelo `small` de la caché, `HF_HUB_OFFLINE=1`). Commit `9602b3e`. |
+| 9 | `reglas.py` con entradas raras | Fuzz de 30 000 casos (hasta 12 detecciones A/P/N, solapadas, desordenadas, de duración cero o negativa): 0 fallos en las 5 propiedades. Sin cambios en el código. Prueba fija `prueba_reglas.py` con semilla 1 y 5000 casos (0,5 s), que también comprueba que detecta un `planificar` roto. Commit `9c50d3e`. |
