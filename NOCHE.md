@@ -71,6 +71,11 @@
   tenía ninguna. La prueba nueva `pruebas/prueba_repeticion.py` monta 25 minutos de audio sintético: un
   anuncio de 20 s que suena tres veces, dos minutos de silencio y un minuto de clips que faltan. Salen
   los tres anuncios y nada falso, y repetir la búsqueda no los duplica. No cambié el código.
+- Vuelta 17: **la huella del audio aguanta entradas raras.** `fingerprint.py` no falla con audio
+  vacío, muy corto, mudo, constante, saturado, enorme ni a otra frecuencia de muestreo. Queda como
+  prueba fija `pruebas/prueba_huella.py`. Un límite que no afecta: la huella guarda los tiempos en
+  16 bits y no sirve para más de unos 50 minutos de audio seguido; lo más largo que se usa son unos
+  270 s. No cambié el código.
 
 **A medias:** nada.
 
@@ -88,8 +93,8 @@ Para integrarlo: `git merge noche/2026-12-09` estando en `beta`.
 **Sin verificar (vuelta 3):** `arrancar.ps1` no se ha ejecutado de punta a punta. Si algo fallara,
 arrancaría el servicio de verdad. Solo se ha probado `comun.ps1`, que es donde estaba el fallo.
 
-**Siguiente paso:** revisar `fingerprint.py` (las huellas del audio) con entradas raras: audio
-vacío, muy corto, saturado o a otra frecuencia de muestreo.
+**Siguiente paso:** revisar `heredar` y `propagar_negra` de `catalogo.py` (cómo una respuesta pasa
+a las copias de la misma cuña) con casos raros: respuestas contradictorias, copias encadenadas.
 
 ## Estado de las pruebas al empezar (9-dic)
 
@@ -121,3 +126,4 @@ No se ha arrancado el servicio ni el ciclo. `data/produccion` es el despliegue d
 | 14 | Otras excepciones del bucle del directo | `Codificador.escribir` ya capturaba `BrokenPipeError`/`OSError` y relanzaba ffmpeg (no comprobado: un fallo de `Popen` dentro de ese relanzado, si ffmpeg desapareciera del disco, seguiría saliendo; es muy improbable y no se toca). `Registro.al_cambiar` escribía el CSV sin protección, dentro de `motor.procesar()`. Reproducido con la ruta ocupada por una carpeta (`PermissionError`, como un archivo abierto en Excel). Arreglado: se captura `OSError`, se avisa con la línea y se cierra el silencio. `prueba_registro` falla 2/4 antes y pasa 4/4 después; `prueba_http`, `prueba_grabador`, `prueba_corte` y `prueba_motor` correctas. Commit `c0442ca`. |
 | 15 | Ciclo que falla a medias y seguridad del HTTP | `main` captura la excepción de la vuelta y sigue; la conexión de esa vuelta se libera al salir del `except` y `ATTACH` tiene `finally: DETACH` (el traceback y el fallo por emisora ya están en IDEAS). Handler: solo rutas fijas (`/`, `/index.html`, `/icono.svg`, `/estado.json`, `/directo.mp3`), sin acceso a ficheros por ruta; cliente lento: cola de 64 que descarta lo viejo. `cargar_indice` sobre una copia de `base-t0` (1953 entradas): 4,8-6,7 s, pero la consulta solo dura 0,1 s y cierra antes de convertir huellas, así que no bloquea al ciclo (espera 5 s). Las 9 `prueba_*.py` correctas. Sin cambios en el código. |
 | 16 | `segments_repeat.py` con audio raro | Leído entero. Probado con 25 min sintéticos (anuncio de 20 s en 200/700/1100 s, silencio digital de 400 a 520 s, sin clips de 850 a 910 s): 73 ventanas, 1 grupo, tramos 197,6-221,2 / 697,6-721,2 / 1097,6-1121,2 (márgenes de 2,5 y 1,5 s como dice el código); nada en el silencio ni en el hueco; segunda pasada, 0 nuevos; sin clips, «poco audio» y 0. Queda como `prueba_repeticion.py` (16 s). Sin cambios en el código. Commit `8ae2f30`. |
+| 17 | `fingerprint.py` con entradas raras | Fuzz: vacío, 1/100/2000 muestras (solo el aviso de librosa por `n_fft`), silencio, constante, saturado, ×1e6, float64 e int16 sin normalizar: sin excepciones y guardar/leer idéntico. A 11025/44100/48000 Hz alinea 942/923/897 de 942; a 8000 Hz solo 42 (pierde lo de más de 4 kHz, esperado). Límite: `t & 0xFFFF` trunca los tiempos de más de 65535 frames (unos 50 min); comprobado con 52 min, nadie pasa de unos 270 s. Dentro de una ventana, con un desfase que no cae en un frame entero, sobrevive el 27 % de los hashes (notas) o el 9 % (ruido blanco, justo bajo el umbral del 10 %; no se da en la radio). `prueba_huella.py` usa el umbral real del catálogo. Sin cambios en el código. Commit `6a1737a`. |
