@@ -20,6 +20,9 @@
   Con audio real el resultado es idéntico: mismo md5 que con el código anterior en dos horas reales.
   La prueba nueva `pruebas/prueba_audio.py` falla con el código viejo y pasa con el nuevo.
   Hoy no pasaba: en producción no hay clips y en el banco de pruebas no falta ninguno.
+- Vuelta 5: **README al día.** Los dos README decían que en el PC corría un «catálogo nuevo». En realidad
+  tiene el del 6-nov con el ffmpeg de asuka, y está parado desde el 3-dic. También faltaban las pruebas
+  nuevas. Repetí todos los comandos de prueba del README y sus cifras coinciden.
 
 **A medias:** nada.
 
@@ -37,7 +40,8 @@ Para integrarlo: `git merge noche/2026-12-09` estando en `beta`.
 **Sin verificar (vuelta 3):** `arrancar.ps1` no se ha ejecutado de punta a punta. Si algo fallara,
 arrancaría el servicio de verdad. Solo se ha probado `comun.ps1`, que es donde estaba el fallo.
 
-**Siguiente paso:** comparar la documentación (README, GUIA_IA) con el código: opciones, rutas y cifras.
+**Siguiente paso:** revisar la web (`web/index.html`): accesibilidad (teclado, lector de pantalla,
+contraste) y qué hace si `estado.json` falla o trae datos raros.
 
 ## Estado de las pruebas al empezar (9-dic)
 
@@ -57,3 +61,4 @@ No se ha arrancado el servicio ni el ciclo. `data/produccion` es el despliegue d
 | 2 | Prueba del servidor HTTP (`prueba_http.py`) y arreglo de `Estado._silencios` | Antes del arreglo la prueba falla (`bloques_hoy=1` con 2 silencios); después pasa: 22/22. `prueba_motor` sigue correcta. Commit `c2600de`. |
 | 3 | `comun.ps1` y `arrancar.ps1` con entradas raras | Fallo: `-Ffmpeg` se ignoraba siempre (choque de mayúsculas en PowerShell). Arreglado; además, error si la carpeta no tiene `ffmpeg.exe`. Mensajes de `instalar.ps1` (no existe) corregidos. Comprobado con 6 combinaciones (por defecto, datos con espacios, datos relativos, IP dada, ffmpeg inexistente y ffmpeg válido) y sin errores de sintaxis en los 4 `.ps1`. Commit `d9b474a`. |
 | 4 | El ciclo ante fallos de disco: carpeta de datos vacía (instalación nueva), copia de `base-t0` sin audio | Carpeta vacía: la vuelta termina bien («sin audio todavía»). Sin audio: la vuelta entera fallaba por un solo WAV ausente. Arreglado en `audio.load_range` (clip ilegible = hueco, un aviso por clip). md5 de `load_range` igual que antes en 2026-11-06 08:00 y 2026-11-05 13:00. `prueba_audio` 6/6 (falla con el código viejo); `prueba_motor` correcta. Commit `7ca558b`. |
+| 5 | Documentación frente al código y los datos | README raíz y `deteccion-anuncios-test/README.md`: «catálogo nuevo» y «corriendo» no eran ciertos. `data/produccion` tiene A=448, P=1611, N=8 (catálogo de después de T5, registro del 3-dic) y no hay ningún `python.exe` corriendo. Corregido; añadidas las 3 pruebas nuevas y la segunda ubicación de la clave de `juez_ciegas`. Cifras de los comandos repetidas: 33/64/3 %, 98 %, A=1807 P=9218 N=3890 y 70 %, todas iguales. Commit `ab5bc5d`. |
