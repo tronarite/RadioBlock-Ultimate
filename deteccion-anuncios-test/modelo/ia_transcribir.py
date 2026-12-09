@@ -48,9 +48,14 @@ def main() -> None:
     for i in faltan:
         f = DATA / "entradas" / f"{i}.wav"
         mtime = f.stat().st_mtime
-        segs, _ = m.transcribe(str(f), language="es", beam_size=1)
+        try:   # un wav roto no debe dejar sin transcribir a las demas (se reintenta en la vuelta siguiente)
+            segs, _ = m.transcribe(str(f), language="es", beam_size=1)
+            texto = " ".join(s.text.strip() for s in segs)
+        except Exception as e:
+            print(f"no se puede transcribir {f.name}: {type(e).__name__}: {e}", flush=True)
+            continue
         t.execute("INSERT OR REPLACE INTO t(clave, texto, mtime, ts) VALUES (?,?,?,datetime('now'))",
-                  (f"e{i}", " ".join(s.text.strip() for s in segs), mtime))
+                  (f"e{i}", texto, mtime))
         t.commit()
         print("transcrita", i, flush=True)
 
