@@ -82,6 +82,10 @@
   se quedaba como anuncio. Ahora primero se aplican todos los veredictos y luego se extienden los «No»
   a las copias que nadie ha juzgado. La prueba nueva `pruebas/prueba_respuestas.py` falla con el código
   viejo y pasa con el nuevo.
+- Vuelta 19: **una campaña que vuelve tras más de 30 días sin sonar no se volvería a silenciar.**
+  Encontrado y reproducido, pero sin arreglar: depende de una decisión tuya (ver «Bloqueado o pendiente
+  de ti»). `heredar` lo revisé y está bien: si una entrada nueva se parece a la vez a un «Sí» y a un
+  «No», se queda pendiente para que decida el juez.
 
 **A medias:** nada.
 
@@ -90,6 +94,20 @@
   que repetir la prueba a ciegas (`pruebas\juez_ciegas.py`).
 - Escuchar el servicio unos días (T7-1, T10) y decidir dónde desplegarlo.
 - La web en Vercel quedó cancelada a petición tuya: no se ha tocado.
+- **Decidir qué pasa con una cuña caducada que vuelve a sonar** (vuelta 19). Cuando una cuña lleva
+  30 días sin sonar, se marca como caducada. Si luego vuelve, el ciclo la reconoce como «ya estaba» y
+  no la da de alta otra vez, así que no se vuelve a silenciar nunca. La guía dice lo contrario: que
+  una caducada «no existe para nadie». Lo puedes ver con `pruebas\caducada_vuelve.py`: sin la cuña
+  caducada se crea 1 entrada; con ella, 0. Con la prueba en el PC desde el 3-dic, se notaría como
+  pronto a primeros de enero. No lo arreglé porque los bloques ya divididos también quedan como
+  caducados, y es justo esa coincidencia la que impide que se vuelvan a crear en cada vuelta.
+  Opciones:
+  1. **(Recomendada)** Que `dividir` marque sus bloques (por ejemplo, `fuente='dividida'`). En
+     `construir`, una caducada sin esa marca que vuelve a repetirse se reactiva como pendiente: el juez
+     la vuelve a juzgar y conserva su id, su audio y su transcripción.
+  2. Ignorar las caducadas en `construir` (como dice la guía) y que `dividir` compruebe que no existan
+     ya los trozos. Es más sencillo, pero un bloque dividido se volvería a crear cada vez que se repite.
+  3. Dejarlo así y apuntarlo como límite en la guía (§6.7).
 
 **Sin verificar:** el juez contra el Gemini real; el servicio en directo durante días.
 
@@ -102,8 +120,8 @@ para su entrada») y no depende del orden. Si prefieres que gane el «No», es u
 **Sin verificar (vuelta 3):** `arrancar.ps1` no se ha ejecutado de punta a punta. Si algo fallara,
 arrancaría el servicio de verdad. Solo se ha probado `comun.ps1`, que es donde estaba el fallo.
 
-**Siguiente paso:** revisar `heredar` con el mismo enfoque (una entrada nueva que se parece a un
-«Sí» y a un «No» a la vez) y `construir` con tramos etiquetados.
+**Siguiente paso:** revisar `afinar` y `dividir` con audio sintético: un bloque de dos cuñas que a
+veces suenan juntas y a veces por separado.
 
 ## Estado de las pruebas al empezar (9-dic)
 
@@ -137,3 +155,4 @@ No se ha arrancado el servicio ni el ciclo. `data/produccion` es el despliegue d
 | 16 | `segments_repeat.py` con audio raro | Leído entero. Probado con 25 min sintéticos (anuncio de 20 s en 200/700/1100 s, silencio digital de 400 a 520 s, sin clips de 850 a 910 s): 73 ventanas, 1 grupo, tramos 197,6-221,2 / 697,6-721,2 / 1097,6-1121,2 (márgenes de 2,5 y 1,5 s como dice el código); nada en el silencio ni en el hueco; segunda pasada, 0 nuevos; sin clips, «poco audio» y 0. Queda como `prueba_repeticion.py` (16 s). Sin cambios en el código. Commit `8ae2f30`. |
 | 17 | `fingerprint.py` con entradas raras | Fuzz: vacío, 1/100/2000 muestras (solo el aviso de librosa por `n_fft`), silencio, constante, saturado, ×1e6, float64 e int16 sin normalizar: sin excepciones y guardar/leer idéntico. A 11025/44100/48000 Hz alinea 942/923/897 de 942; a 8000 Hz solo 42 (pierde lo de más de 4 kHz, esperado). Límite: `t & 0xFFFF` trunca los tiempos de más de 65535 frames (unos 50 min); comprobado con 52 min, nadie pasa de unos 270 s. Dentro de una ventana, con un desfase que no cae en un frame entero, sobrevive el 27 % de los hashes (notas) o el 9 % (ruido blanco, justo bajo el umbral del 10 %; no se da en la radio). `prueba_huella.py` usa el umbral real del catálogo. Sin cambios en el código. Commit `6a1737a`. |
 | 18 | Veredictos sobre copias del mismo audio | `aplicar_respuestas` propagaba cada «No» al momento. Con «No» a A y «Sí» a B (copia de A) en la misma tanda: en el orden A, B → B quedaba (`lista_negra`, 1) y su «Sí» se perdía; en el orden B, A → (`activo`, 1). Arreglado: primero todos los veredictos y después `propagar_negra` de los «No», que solo toca lo no confirmado. `prueba_respuestas` (los dos órdenes; copia sin juzgar C hereda el «No»; otro audio D intacto) falla 1/8 antes y pasa 8/8 después; `prueba_juez` correcta. Decisión anotada en el resumen. Commit `8e3e73d`. |
+| 19 | `heredar` y `construir` | `heredar`: solo hereda si todas las coincidencias apuntan al mismo veredicto (`vistos == {...}`); con «Sí» y «No» a la vez se queda pendiente. Correcto. `construir`: `existentes` incluye las `caducado`, y `_misma` contra una de ellas da «ya_estaban» sin reactivarla; el índice solo carga activo y lista_negra. Reproducido con audio sintético (anuncio ×3): sin caducada, nuevas=1 y 1 entrada viva; con la misma cuña caducada (misma duración), nuevas=0 y 0 vivas. Contradice la guía («no existe para nadie»), pero esa coincidencia es la que evita recrear los bloques que `dividir` da de baja como `caducado`. No arreglado: decisión del usuario con 3 opciones en el resumen. Diagnóstico `pruebas/caducada_vuelve.py`. Commit `49a917e`. |
