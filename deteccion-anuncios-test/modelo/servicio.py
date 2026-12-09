@@ -277,9 +277,13 @@ class Registro:
         print(f"[{hora}] vuelve la radio", flush=True)
         if self.ini is not None:
             a, b = self.reloj.epoch(self.ini), self.reloj.epoch(t)
-            with open(self.ruta, "a", encoding="utf-8") as f:
-                f.write(f"{a:.1f},{b:.1f},{b - a:.1f},{' '.join(map(str, self.ids))}\n")
+            linea = f"{a:.1f},{b:.1f},{b - a:.1f},{' '.join(map(str, self.ids))}"
             self.ini = None
+            try:    # lo llama el Motor en pleno directo: un CSV abierto en Excel o el disco lleno no lo pueden parar
+                with open(self.ruta, "a", encoding="utf-8") as f:
+                    f.write(linea + "\n")
+            except OSError as e:
+                print(f"[{hora}] no se pudo apuntar el silencio en {self.ruta.name} ({e!r}): {linea}", flush=True)
 
     def cerrar(self, t: float) -> None:
         """Al terminar la fuente (o parar el servicio) con un silencio en curso: se apunta igual."""

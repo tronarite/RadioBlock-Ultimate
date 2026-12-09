@@ -6,6 +6,7 @@ bases. Uso y criterio de cada una en su cabecera y en `docs/GUIA_IA.md`.
 | Script | Qué comprueba |
 |---|---|
 | `simular_reglas.py` | Aplica las reglas de silenciado (`reglas.py`) a las detecciones de un catálogo: minutos mudos por hora, cuánto de los bloques reales sale mudo y cuánto programa conocido se silencia. `--ocultar F` mide las reglas con parte de las etiquetas escondidas. |
+| `prueba_registro.py` | El `Registro` de `servicio.py` cuando no puede apuntar un silencio en el CSV (abierto en Excel, disco lleno): avisa con la línea perdida y sigue, sin tumbar el directo. |
 | `prueba_grabador.py` | El `Grabador` de `servicio.py` cuando no puede guardar un clip (`modelo.db` bloqueada, carpeta borrada o imposible de crear): avisa y sigue grabando, sin tumbar el directo. Tarda unos 6 s. |
 | `prueba_corte.py` | `servicio.directo()` con un directo local que se atasca (conexión abierta sin audio): tiene que darse cuenta y reconectar. Necesita ffmpeg; tarda unos 15 s. |
 | `prueba_reglas.py` | `reglas.py` con 5000 casos de detecciones al azar (semilla fija): tramos ordenados y sin solapes, todo anuncio mudo, mismo resultado en cualquier orden, una P solo se silencia entre anuncios y `limitar` respeta el máximo. |
