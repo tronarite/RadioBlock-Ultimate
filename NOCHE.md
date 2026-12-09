@@ -67,6 +67,10 @@
   limpia; que el error salga con más detalle ya estaba apuntado en IDEAS. La web solo sirve rutas fijas,
   así que no se puede pedir otro archivo del disco. Un oyente lento no frena a los demás. Que el
   servicio lea el catálogo tampoco bloquea al ciclo: la lectura tiene la base ocupada 0,1 s.
+- Vuelta 16: **la búsqueda de repeticiones funciona y ahora tiene prueba.** `segments_repeat.py` no
+  tenía ninguna. La prueba nueva `pruebas/prueba_repeticion.py` monta 25 minutos de audio sintético: un
+  anuncio de 20 s que suena tres veces, dos minutos de silencio y un minuto de clips que faltan. Salen
+  los tres anuncios y nada falso, y repetir la búsqueda no los duplica. No cambié el código.
 
 **A medias:** nada.
 
@@ -84,8 +88,8 @@ Para integrarlo: `git merge noche/2026-12-09` estando en `beta`.
 **Sin verificar (vuelta 3):** `arrancar.ps1` no se ha ejecutado de punta a punta. Si algo fallara,
 arrancaría el servicio de verdad. Solo se ha probado `comun.ps1`, que es donde estaba el fallo.
 
-**Siguiente paso:** revisar `segments_repeat.py`, que busca lo que se repite en el audio, con audio
-raro (silencio largo, cortes, clips de distinta duración).
+**Siguiente paso:** revisar `fingerprint.py` (las huellas del audio) con entradas raras: audio
+vacío, muy corto, saturado o a otra frecuencia de muestreo.
 
 ## Estado de las pruebas al empezar (9-dic)
 
@@ -116,3 +120,4 @@ No se ha arrancado el servicio ni el ciclo. `data/produccion` es el despliegue d
 | 13 | Bases bloqueadas y fallos de disco entre ciclo y servicio | El ciclo usa su propia `catalogo.db` y es el único que escribe en ella (transcripción y juez la abren en solo lectura). Pero el `Grabador` del servicio escribe en `modelo.db` con 5 s de espera (`store.conn`), y el ciclo la adjunta y borra clips en ella; cualquier excepción del grabador salía de `directo()`, que solo captura `KeyboardInterrupt`, y `arrancar.ps1` no lo vuelve a levantar. Arreglado: se captura `OSError`/`sqlite3.Error` al guardar un clip, con rollback y aviso, y `mkdir` antes de escribir. `prueba_grabador` falla 5/8 antes y pasa 8/8 después; `prueba_http`, `prueba_corte` y `prueba_motor` correctas. Commit `fe1300c`. |
 | 14 | Otras excepciones del bucle del directo | `Codificador.escribir` ya capturaba `BrokenPipeError`/`OSError` y relanzaba ffmpeg (no comprobado: un fallo de `Popen` dentro de ese relanzado, si ffmpeg desapareciera del disco, seguiría saliendo; es muy improbable y no se toca). `Registro.al_cambiar` escribía el CSV sin protección, dentro de `motor.procesar()`. Reproducido con la ruta ocupada por una carpeta (`PermissionError`, como un archivo abierto en Excel). Arreglado: se captura `OSError`, se avisa con la línea y se cierra el silencio. `prueba_registro` falla 2/4 antes y pasa 4/4 después; `prueba_http`, `prueba_grabador`, `prueba_corte` y `prueba_motor` correctas. Commit `c0442ca`. |
 | 15 | Ciclo que falla a medias y seguridad del HTTP | `main` captura la excepción de la vuelta y sigue; la conexión de esa vuelta se libera al salir del `except` y `ATTACH` tiene `finally: DETACH` (el traceback y el fallo por emisora ya están en IDEAS). Handler: solo rutas fijas (`/`, `/index.html`, `/icono.svg`, `/estado.json`, `/directo.mp3`), sin acceso a ficheros por ruta; cliente lento: cola de 64 que descarta lo viejo. `cargar_indice` sobre una copia de `base-t0` (1953 entradas): 4,8-6,7 s, pero la consulta solo dura 0,1 s y cierra antes de convertir huellas, así que no bloquea al ciclo (espera 5 s). Las 9 `prueba_*.py` correctas. Sin cambios en el código. |
+| 16 | `segments_repeat.py` con audio raro | Leído entero. Probado con 25 min sintéticos (anuncio de 20 s en 200/700/1100 s, silencio digital de 400 a 520 s, sin clips de 850 a 910 s): 73 ventanas, 1 grupo, tramos 197,6-221,2 / 697,6-721,2 / 1097,6-1121,2 (márgenes de 2,5 y 1,5 s como dice el código); nada en el silencio ni en el hueco; segunda pasada, 0 nuevos; sin clips, «poco audio» y 0. Queda como `prueba_repeticion.py` (16 s). Sin cambios en el código. Commit `8ae2f30`. |
