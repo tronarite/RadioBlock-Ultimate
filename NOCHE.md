@@ -31,6 +31,10 @@
   al revés, el número entre comillas o «Anuncio» con mayúscula. Con temperatura 0 el modelo repite el
   formato, así que el juez podría no confirmar nada nunca. Ahora lee la respuesta como JSON y, si no
   puede, usa la expresión de antes. `prueba_juez` da 4 fallos con el código viejo y pasa con el nuevo.
+- Vuelta 8: **un audio de entrada roto paraba la transcripción de todas las demás.** Como siempre empieza
+  por la misma entrada, el juez se habría quedado sin textos nuevos para siempre. Ahora avisa y sigue, y la
+  rota se reintenta en la vuelta siguiente. La prueba nueva `pruebas/prueba_transcribir.py` falla con el
+  código viejo y pasa con el nuevo.
 
 **A medias:** nada.
 
@@ -48,8 +52,8 @@ Para integrarlo: `git merge noche/2026-12-09` estando en `beta`.
 **Sin verificar (vuelta 3):** `arrancar.ps1` no se ha ejecutado de punta a punta. Si algo fallara,
 arrancaría el servicio de verdad. Solo se ha probado `comun.ps1`, que es donde estaba el fallo.
 
-**Siguiente paso:** revisar `ia_transcribir.py` (audios que faltan o están rotos) y `catalogo.py` en
-sus casos límite.
+**Siguiente paso:** revisar `catalogo.py` en sus casos límite (catálogo vacío, entradas sin
+detecciones, radio sin audio) y `reglas.py` con detecciones solapadas o desordenadas.
 
 ## Estado de las pruebas al empezar (9-dic)
 
@@ -72,3 +76,4 @@ No se ha arrancado el servicio ni el ciclo. `data/produccion` es el despliegue d
 | 5 | Documentación frente al código y los datos | README raíz y `deteccion-anuncios-test/README.md`: «catálogo nuevo» y «corriendo» no eran ciertos. `data/produccion` tiene A=448, P=1611, N=8 (catálogo de después de T5, registro del 3-dic) y no hay ningún `python.exe` corriendo. Corregido; añadidas las 3 pruebas nuevas y la segunda ubicación de la clave de `juez_ciegas`. Cifras de los comandos repetidas: 33/64/3 %, 98 %, A=1807 P=9218 N=3890 y 70 %, todas iguales. Commit `ab5bc5d`. |
 | 6 | Web: accesibilidad y fallos de `estado.json` | Accesibilidad sin fallos claros (botón y volumen con nombre accesible, foco visible, `lang=es`, contraste del texto suave ≈4,5:1 sobre el fondo, el mínimo AA). Fallo: `fetch` sin tiempo máximo. Arreglado con un límite de 8 s; reproducido y comprobado en el navegador con un servidor local colgado y con uno normal. La pausa del sistema queda en IDEAS (riesgo de romper la reconexión). Commit `ef3f1f3`. |
 | 7 | Juez con respuestas en otro formato | Fallo: con claves al revés, `n` como texto o mayúsculas se perdía el lote. Arreglado con `leer_veredictos` (JSON primero, expresión de respaldo). `prueba_juez`: 4 fallos con el código anterior, correcta con el nuevo. Fechas de `toca()` comprobadas: las dos en UTC. Commit `6b96c64`. |
+| 8 | `ia_transcribir.py` con un wav de entrada roto | Fallo: `av.error.InvalidDataError` paraba el script, y la entrada rota era siempre la primera (ordena por `n_matches`). Arreglado: try por archivo, aviso en el log, sin guardar nada (se reintenta). `prueba_transcribir`: 3 fallos antes y correcta después (modelo `small` de la caché, `HF_HUB_OFFLINE=1`). Commit `9602b3e`. |
