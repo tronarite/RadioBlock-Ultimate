@@ -57,6 +57,7 @@ Resumen de la sección 9 de la guía (registro de avance), que manda si algo no 
 | `pruebas/prueba_transcribir.py` | La transcripción con el audio de una entrada roto. |
 | `pruebas/prueba_reglas.py` | Las reglas de silenciado con miles de casos al azar. |
 | `pruebas/prueba_corte.py` | El directo que se atasca sin cerrarse: el servicio reconecta. |
+| `pruebas/prueba_grabador.py` | Un clip que no se puede guardar no tumba el directo. |
 
 Detalle de las pruebas en `modelo/pruebas/README.md`.
 
@@ -82,6 +83,7 @@ el de después de T5.
 ..\.venv\Scripts\python.exe pruebas\prueba_transcribir.py                       # wav de entrada roto
 ..\.venv\Scripts\python.exe pruebas\prueba_reglas.py                            # reglas con casos al azar
 ..\.venv\Scripts\python.exe pruebas\prueba_corte.py                             # directo atascado
+..\.venv\Scripts\python.exe pruebas\prueba_grabador.py                          # clip que no se puede guardar
 ```
 
 El CSV de silencios se añade al final: bórralo antes de repetir la comparación. `juez_ciegas.py`

@@ -316,12 +316,21 @@ class Grabador:
         if self.n >= self.largo:
             todo = b"".join(self.trozos)
             clip, resto = todo[:self.largo * 2], todo[self.largo * 2:]
-            self._guardar(clip, self.reloj.epoch(self.inicio / SR))
+            try:    # el directo no se cae por no poder grabar (modelo.db bloqueada, disco lleno...): se pierde el clip
+                self._guardar(clip, self.reloj.epoch(self.inicio / SR))
+            except (OSError, sqlite3.Error) as e:
+                print(f"[{_hora(time.time())}] clip no guardado ({e!r}); se sigue grabando", flush=True)
+                if self.c is not None:
+                    try:
+                        self.c.rollback()
+                    except sqlite3.Error:
+                        pass
             siguiente = self.inicio + self.largo
             self.trozos, self.n, self.inicio = ([resto] if resto else []), len(resto) // 2, siguiente
 
     def _guardar(self, clip: bytes, epoch: float) -> None:
         nombre_t = epoch
+        self.carpeta.mkdir(parents=True, exist_ok=True)   # por si alguien la borro con el servicio en marcha
         while (f := self.carpeta / f"{dt.datetime.fromtimestamp(nombre_t):%Y%m%d_%H%M%S}.wav").exists():
             nombre_t += 1           # el nombre no se repite; el timestamp de la fila es el real
         with wave.open(str(f), "wb") as w:
