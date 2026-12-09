@@ -63,6 +63,10 @@
   bloquea) o el disco lleno, el error paraba la radio. Ahora deja la línea en el log y sigue. La prueba
   nueva `pruebas/prueba_registro.py` falla con el código viejo y pasa con el nuevo. El codificador MP3
   ya se relanzaba solo si su ffmpeg moría.
+- Vuelta 15: **revisión sin cambios.** Si una vuelta del ciclo falla a medias, la siguiente arranca
+  limpia; que el error salga con más detalle ya estaba apuntado en IDEAS. La web solo sirve rutas fijas,
+  así que no se puede pedir otro archivo del disco. Un oyente lento no frena a los demás. Que el
+  servicio lea el catálogo tampoco bloquea al ciclo: la lectura tiene la base ocupada 0,1 s.
 
 **A medias:** nada.
 
@@ -80,8 +84,8 @@ Para integrarlo: `git merge noche/2026-12-09` estando en `beta`.
 **Sin verificar (vuelta 3):** `arrancar.ps1` no se ha ejecutado de punta a punta. Si algo fallara,
 arrancaría el servicio de verdad. Solo se ha probado `comun.ps1`, que es donde estaba el fallo.
 
-**Siguiente paso:** revisar el ciclo (`ciclo_catalogo.py`) ante una vuelta que falla a medias:
-que la siguiente vuelta arranque limpia y que el error quede en el log con detalle.
+**Siguiente paso:** revisar `segments_repeat.py`, que busca lo que se repite en el audio, con audio
+raro (silencio largo, cortes, clips de distinta duración).
 
 ## Estado de las pruebas al empezar (9-dic)
 
@@ -111,3 +115,4 @@ No se ha arrancado el servicio ni el ciclo. `data/produccion` es el despliegue d
 | 12 | `catalogo.py` en casos límite | Los 4 comandos con `RB_DATA` vacío: `build`, `afinar` y `caducar` correctos; `scan` → `TypeError` (`radio_span` devuelve None). Arreglado con aviso y salida. Fuzz de 20 000 casos de `consenso`/`cortes_confirmados` (rangos al revés, negativos, vacíos) y `pausas` (audio vacío, mudo, constante, ruido, rangos invertidos): 0 fallos; una pausa sembrada a 4 s se detecta en 4,05 s. Commit `d1f59e4`. |
 | 13 | Bases bloqueadas y fallos de disco entre ciclo y servicio | El ciclo usa su propia `catalogo.db` y es el único que escribe en ella (transcripción y juez la abren en solo lectura). Pero el `Grabador` del servicio escribe en `modelo.db` con 5 s de espera (`store.conn`), y el ciclo la adjunta y borra clips en ella; cualquier excepción del grabador salía de `directo()`, que solo captura `KeyboardInterrupt`, y `arrancar.ps1` no lo vuelve a levantar. Arreglado: se captura `OSError`/`sqlite3.Error` al guardar un clip, con rollback y aviso, y `mkdir` antes de escribir. `prueba_grabador` falla 5/8 antes y pasa 8/8 después; `prueba_http`, `prueba_corte` y `prueba_motor` correctas. Commit `fe1300c`. |
 | 14 | Otras excepciones del bucle del directo | `Codificador.escribir` ya capturaba `BrokenPipeError`/`OSError` y relanzaba ffmpeg (no comprobado: un fallo de `Popen` dentro de ese relanzado, si ffmpeg desapareciera del disco, seguiría saliendo; es muy improbable y no se toca). `Registro.al_cambiar` escribía el CSV sin protección, dentro de `motor.procesar()`. Reproducido con la ruta ocupada por una carpeta (`PermissionError`, como un archivo abierto en Excel). Arreglado: se captura `OSError`, se avisa con la línea y se cierra el silencio. `prueba_registro` falla 2/4 antes y pasa 4/4 después; `prueba_http`, `prueba_grabador`, `prueba_corte` y `prueba_motor` correctas. Commit `c0442ca`. |
+| 15 | Ciclo que falla a medias y seguridad del HTTP | `main` captura la excepción de la vuelta y sigue; la conexión de esa vuelta se libera al salir del `except` y `ATTACH` tiene `finally: DETACH` (el traceback y el fallo por emisora ya están en IDEAS). Handler: solo rutas fijas (`/`, `/index.html`, `/icono.svg`, `/estado.json`, `/directo.mp3`), sin acceso a ficheros por ruta; cliente lento: cola de 64 que descarta lo viejo. `cargar_indice` sobre una copia de `base-t0` (1953 entradas): 4,8-6,7 s, pero la consulta solo dura 0,1 s y cierra antes de convertir huellas, así que no bloquea al ciclo (espera 5 s). Las 9 `prueba_*.py` correctas. Sin cambios en el código. |
