@@ -10,7 +10,7 @@ param([string]$Datos, [string]$Ip, [string]$Ffmpeg, [int]$EsperaIp = 0)
 
 $modelo = $PSScriptRoot
 
-# Python: el entorno que crea instalar.ps1 (..\.venv) o, en instalaciones antiguas, ..\..\.venv-capture
+# Python: el entorno ..\.venv (python -m venv ..\.venv; pip install -r ..\requirements.txt) o, en instalaciones antiguas, ..\..\.venv-capture
 $py = @('..\.venv\Scripts\python.exe', '..\..\.venv-capture\Scripts\python.exe', '..\..\.venv\Scripts\python.exe') |
     ForEach-Object { Join-Path $modelo $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($py) { $py = (Resolve-Path $py).Path }
@@ -22,9 +22,12 @@ $datos = if ([System.IO.Path]::IsPathRooted($Datos)) { $Datos } else { Join-Path
 # ffmpeg: '' si ya lo encuentra servicio.py (PATH o winget); si no, una carpeta para anadir al PATH.
 # Si la carpeta de datos trae su propio ffmpeg (<datos>\ffmpeg\bin), manda ese: la huella depende de la
 # version de ffmpeg y el catalogo solo reconoce el audio decodificado con la misma con la que se hizo.
+# PowerShell no distingue mayusculas: $Ffmpeg (el parametro) y $ffmpeg son la misma variable; se guarda antes.
+$ffmpegDado = $Ffmpeg
 $ffmpeg = ''
-if ($Ffmpeg) {
-    $ffmpeg = $Ffmpeg
+if ($ffmpegDado) {
+    $ffmpeg = $ffmpegDado
+    if (-not (Test-Path (Join-Path $ffmpeg 'ffmpeg.exe'))) { $faltaFfmpeg = $true }   # no usar otro sin avisar
 } elseif (Test-Path (Join-Path $datos 'ffmpeg\bin\ffmpeg.exe')) {
     $ffmpeg = Join-Path $datos 'ffmpeg\bin'
 } elseif (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -and

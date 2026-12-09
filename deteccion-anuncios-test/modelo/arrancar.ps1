@@ -1,5 +1,5 @@
 <#
-Arranca en este equipo (cualquier Windows con instalar.ps1 hecho) lo que tiene que estar siempre corriendo,
+Arranca en este equipo (cualquier Windows con el entorno ..\.venv creado; ver deteccion-anuncios-test\README.md) lo que tiene que estar siempre corriendo,
 si no lo esta ya, y fija su prioridad:
   servicio -> normal  (uno por emisora: graba, silencia y emite; no debe perder audio)
   ciclo    -> baja    (solo usa CPU que nadie mas quiere)
@@ -17,8 +17,8 @@ El juez necesita la clave gratuita de Gemini en <datos>\juez.env (RB_JUEZ_KEY=..
 param([switch]$Reiniciar, [switch]$ReiniciarServicio, [string]$Datos, [string]$Ip, [string]$Ffmpeg, [int]$EsperaIp = 0)
 
 . (Join-Path $PSScriptRoot 'comun.ps1') -Datos $Datos -Ip $Ip -Ffmpeg $Ffmpeg -EsperaIp $EsperaIp
-if (-not $py) { 'ERROR: no hay entorno de Python; ejecuta antes instalar.ps1'; exit 1 }
-if ($faltaFfmpeg) { 'ERROR: no encuentro ffmpeg; instalalo (winget install Gyan.FFmpeg) o pasa -Ffmpeg <carpeta>'; exit 1 }
+if (-not $py) { 'ERROR: no hay entorno de Python; crealo desde esta carpeta con: python -m venv ..\.venv; ..\.venv\Scripts\pip install -r ..\requirements.txt'; exit 1 }
+if ($faltaFfmpeg) { "ERROR: no encuentro ffmpeg$(if ($ffmpeg) { ".exe en $ffmpeg" })"; 'Instalalo (winget install Gyan.FFmpeg) o pasa -Ffmpeg <carpeta>'; exit 1 }
 if ($sinTailscale) { 'AVISO: sin IP de Tailscale; se emite en 127.0.0.1 (solo desde este equipo). Pasa -Ip o -EsperaIp.' }
 New-Item -ItemType Directory -Force $datos | Out-Null
 $envJuez = Join-Path $datos 'juez.env'
