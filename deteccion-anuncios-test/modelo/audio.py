@@ -9,14 +9,23 @@ import soundfile as sf
 
 import store
 
+_ILEGIBLES: set = set()   # clips ya avisados (load_range se llama muchas veces por vuelta)
+
 
 def load_range(c, radio: str, t0: float, t1: float) -> np.ndarray:
     """PCM float32 mono a store.SAMPLE_RATE del rango [t0, t1] (epoch s).
-    Los huecos (clips que faltan) se rellenan con ceros."""
+    Los huecos (clips que faltan, o cuyo archivo no existe o no se puede leer) se rellenan con ceros."""
     sr = store.SAMPLE_RATE
     out = np.zeros(max(0, int(round((t1 - t0) * sr))), dtype=np.float32)
     for s, row in store.clips_for_range(c, radio, t0, t1):
-        pcm, fsr = sf.read(str(store.clip_path(row)), dtype="float32")
+        ruta = store.clip_path(row)
+        try:
+            pcm, fsr = sf.read(str(ruta), dtype="float32")
+        except (sf.SoundFileError, OSError) as e:   # un archivo roto no debe parar toda la vuelta del ciclo
+            if ruta not in _ILEGIBLES:
+                _ILEGIBLES.add(ruta)
+                print(f"aviso: clip ilegible, se trata como hueco: {ruta} ({type(e).__name__})", flush=True)
+            continue
         if pcm.ndim > 1:
             pcm = pcm.mean(axis=1)
         a = int(round((s - t0) * sr))
