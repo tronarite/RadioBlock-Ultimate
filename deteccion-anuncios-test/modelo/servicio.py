@@ -424,8 +424,11 @@ class Estado:
         if not ruta.exists():
             return []
         with open(ruta, "rb") as f:
-            f.seek(max(0, ruta.stat().st_size - 65536))
-            lineas = f.read().decode("utf-8", "replace").splitlines()[1:]
+            desde = max(0, ruta.stat().st_size - 65536)
+            f.seek(desde)
+            lineas = f.read().decode("utf-8", "replace").splitlines()
+        if desde:   # el CSV no tiene cabecera: solo sobra la primera linea si se empezo a leer a medias
+            lineas = lineas[1:]
         out = []
         for l in lineas:
             p = l.split(",")
