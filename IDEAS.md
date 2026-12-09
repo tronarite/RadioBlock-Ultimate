@@ -18,3 +18,8 @@ Anotadas durante el trabajo sin supervisión. Ninguna está hecha; cada una nece
 - **Errores del ciclo más fáciles de diagnosticar.** `ciclo_catalogo.main` solo imprime `error en la vuelta: <error>`,
   sin la línea donde ocurrió; con `traceback.print_exc()` se vería. Además, si una emisora falla, las demás
   se quedan sin esa vuelta (con una sola emisora da igual).
+- **Pausa del sistema en la web.** Si el móvil pausa el audio (una llamada, quitar los auriculares), el botón
+  sigue en «Parar» y hacen falta dos toques para volver a oír. Arreglarlo con un oyente de `pause` choca con
+  la reconexión: el navegador también emite `pause` al cambiar `src` y justo antes de `ended` cuando se corta
+  el directo. Habría que distinguir esos casos (por ejemplo, ignorar `pause` si `audio.ended` o si se está
+  conectando) y probarlo en un móvil de verdad antes de darlo por bueno.
