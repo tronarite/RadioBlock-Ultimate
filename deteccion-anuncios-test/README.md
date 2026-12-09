@@ -59,6 +59,7 @@ Resumen de la sección 9 de la guía (registro de avance), que manda si algo no 
 | `pruebas/prueba_repeticion.py` | La búsqueda de lo que se repite, con audio sintético. |
 | `pruebas/prueba_huella.py` | La huella del audio: entradas raras, guardado y alineación. |
 | `pruebas/prueba_respuestas.py` | Los veredictos del juez sobre copias del mismo audio. |
+| `pruebas/prueba_dividir.py` | El escaneo y la división de un bloque en sus cuñas. |
 | `pruebas/prueba_corte.py` | El directo que se atasca sin cerrarse: el servicio reconecta. |
 | `pruebas/prueba_grabador.py` | Un clip que no se puede guardar no tumba el directo. |
 | `pruebas/prueba_registro.py` | Un silencio que no se puede apuntar en el CSV tampoco. |
@@ -89,6 +90,7 @@ el de después de T5.
 ..\.venv\Scripts\python.exe pruebas\prueba_repeticion.py                        # repeticiones en audio sintetico
 ..\.venv\Scripts\python.exe pruebas\prueba_huella.py                            # huella del audio
 ..\.venv\Scripts\python.exe pruebas\prueba_respuestas.py                        # veredictos sobre copias
+..\.venv\Scripts\python.exe pruebas\prueba_dividir.py                           # dividir un bloque en sus cunas
 ..\.venv\Scripts\python.exe pruebas\prueba_corte.py                             # directo atascado
 ..\.venv\Scripts\python.exe pruebas\prueba_grabador.py                          # clip que no se puede guardar
 ..\.venv\Scripts\python.exe pruebas\prueba_registro.py                          # CSV de silencios bloqueado
