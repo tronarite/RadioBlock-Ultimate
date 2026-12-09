@@ -607,6 +607,9 @@ def main() -> None:
         construir(c, a.radio)
     elif a.cmd == "scan":
         span = audio.radio_span(c, a.radio)
+        if not span:
+            print(f"[{a.radio}] sin audio todavia: no hay nada que escanear")
+            return
         t0 = a.desde if a.desde is not None else (c.execute("SELECT MAX(t_end) FROM detections WHERE radio=?",
                                                             (a.radio,)).fetchone()[0] or span[0])
         dets = escanear(c, a.radio, t0, span[1], Indice.desde_bd(c, a.radio))
