@@ -1,0 +1,17 @@
+# Ideas (sin implementar)
+
+Anotadas durante el trabajo sin supervisión. Ninguna está hecha; cada una necesita tu visto bueno.
+
+- **Gemini y los tokens de razonamiento.** `juez.py` pide `max_tokens=4096`. Si el modelo Flash gasta
+  parte en «pensar», la respuesta puede llegar cortada o vacía. Hoy eso se ve como `respuesta sin ningun
+  veredicto valido` en `ciclo.log`. Comprobarlo con la clave real antes de tocar nada; la salida sería
+  subir el límite o pedir menos razonamiento.
+- **Logs que crecen sin límite.** `ciclo.log` y `servicio_<radio>.log` solo se añaden. En meses pueden
+  pesar mucho. Bastaría rotarlos al arrancar (por ejemplo, renombrar el anterior si pasa de 50 MB).
+- **Reactivar un catálogo antiguo tarda una vuelta.** El servicio solo carga lo que ha sonado en los
+  últimos 7 días (`INDICE_DIAS`). Con un catálogo traído de otra fecha, no silencia nada hasta que el
+  ciclo vuelve a encontrar sus entradas (hasta 2 h). Podría lanzarse una vuelta corta al arrancar.
+- **Web fuera del equipo (Vercel u otro).** La web tendría que poder apuntar a otro motor (`?motor=`) y el
+  motor necesitaría HTTPS (`tailscale serve`). Cancelado por el usuario el 3-dic; queda aquí por si vuelve.
+- **Instalador.** Un `instalar.ps1` que cree `..\.venv`, instale `requirements.txt` y compruebe ffmpeg
+  dejaría el despliegue en otro equipo en dos comandos.
