@@ -58,6 +58,11 @@
   carpeta de clips o con que se llenara el disco. Ahora se pierde solo ese clip, se avisa en el log y
   la radio sigue sonando; si alguien borró la carpeta, se vuelve a crear. La prueba nueva
   `pruebas/prueba_grabador.py` falla en 5 comprobaciones con el código viejo y pasa con el nuevo.
+- Vuelta 14: **abrir en Excel el CSV de silencios paraba el servicio.** Al acabar cada silencio, el
+  servicio lo apunta en `silencios_<radio>.csv`. Si el archivo estaba abierto en Excel (Windows lo
+  bloquea) o el disco lleno, el error paraba la radio. Ahora deja la línea en el log y sigue. La prueba
+  nueva `pruebas/prueba_registro.py` falla con el código viejo y pasa con el nuevo. El codificador MP3
+  ya se relanzaba solo si su ffmpeg moría.
 
 **A medias:** nada.
 
@@ -75,8 +80,8 @@ Para integrarlo: `git merge noche/2026-12-09` estando en `beta`.
 **Sin verificar (vuelta 3):** `arrancar.ps1` no se ha ejecutado de punta a punta. Si algo fallara,
 arrancaría el servicio de verdad. Solo se ha probado `comun.ps1`, que es donde estaba el fallo.
 
-**Siguiente paso:** revisar las otras excepciones que pueden salir del bucle del directo (el
-codificador MP3 si su ffmpeg muere, el registro de silencios con el disco lleno).
+**Siguiente paso:** revisar el ciclo (`ciclo_catalogo.py`) ante una vuelta que falla a medias:
+que la siguiente vuelta arranque limpia y que el error quede en el log con detalle.
 
 ## Estado de las pruebas al empezar (9-dic)
 
@@ -105,3 +110,4 @@ No se ha arrancado el servicio ni el ciclo. `data/produccion` es el despliegue d
 | 11 | `estado.ps1` y `parar.ps1` en casos límite | `estado.ps1` con una carpeta de datos vacía: correcto. Copiado a una carpeta sin `ciclo.log`: dos errores `PathNotFound` en rojo. Arreglado con `Test-Path`; comprobado sin logs y con los logs del repo, y la sintaxis de los `.ps1` sin errores. `parar.ps1` solo leído (ejecutarlo pararía la instalación de prueba de `data\produccion`): sin procesos termina con «quedan corriendo: 0», sin fallos a la vista. Commit `1532a51`. |
 | 12 | `catalogo.py` en casos límite | Los 4 comandos con `RB_DATA` vacío: `build`, `afinar` y `caducar` correctos; `scan` → `TypeError` (`radio_span` devuelve None). Arreglado con aviso y salida. Fuzz de 20 000 casos de `consenso`/`cortes_confirmados` (rangos al revés, negativos, vacíos) y `pausas` (audio vacío, mudo, constante, ruido, rangos invertidos): 0 fallos; una pausa sembrada a 4 s se detecta en 4,05 s. Commit `d1f59e4`. |
 | 13 | Bases bloqueadas y fallos de disco entre ciclo y servicio | El ciclo usa su propia `catalogo.db` y es el único que escribe en ella (transcripción y juez la abren en solo lectura). Pero el `Grabador` del servicio escribe en `modelo.db` con 5 s de espera (`store.conn`), y el ciclo la adjunta y borra clips en ella; cualquier excepción del grabador salía de `directo()`, que solo captura `KeyboardInterrupt`, y `arrancar.ps1` no lo vuelve a levantar. Arreglado: se captura `OSError`/`sqlite3.Error` al guardar un clip, con rollback y aviso, y `mkdir` antes de escribir. `prueba_grabador` falla 5/8 antes y pasa 8/8 después; `prueba_http`, `prueba_corte` y `prueba_motor` correctas. Commit `fe1300c`. |
+| 14 | Otras excepciones del bucle del directo | `Codificador.escribir` ya capturaba `BrokenPipeError`/`OSError` y relanzaba ffmpeg (no comprobado: un fallo de `Popen` dentro de ese relanzado, si ffmpeg desapareciera del disco, seguiría saliendo; es muy improbable y no se toca). `Registro.al_cambiar` escribía el CSV sin protección, dentro de `motor.procesar()`. Reproducido con la ruta ocupada por una carpeta (`PermissionError`, como un archivo abierto en Excel). Arreglado: se captura `OSError`, se avisa con la línea y se cierra el silencio. `prueba_registro` falla 2/4 antes y pasa 4/4 después; `prueba_http`, `prueba_grabador`, `prueba_corte` y `prueba_motor` correctas. Commit `c0442ca`. |
