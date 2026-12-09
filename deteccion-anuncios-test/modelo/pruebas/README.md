@@ -6,6 +6,7 @@ bases. Uso y criterio de cada una en su cabecera y en `docs/GUIA_IA.md`.
 | Script | Qué comprueba |
 |---|---|
 | `simular_reglas.py` | Aplica las reglas de silenciado (`reglas.py`) a las detecciones de un catálogo: minutos mudos por hora, cuánto de los bloques reales sale mudo y cuánto programa conocido se silencia. `--ocultar F` mide las reglas con parte de las etiquetas escondidas. |
+| `prueba_corte.py` | `servicio.directo()` con un directo local que se atasca (conexión abierta sin audio): tiene que darse cuenta y reconectar. Necesita ffmpeg; tarda unos 15 s. |
 | `prueba_reglas.py` | `reglas.py` con 5000 casos de detecciones al azar (semilla fija): tramos ordenados y sin solapes, todo anuncio mudo, mismo resultado en cualquier orden, una P solo se silencia entre anuncios y `limitar` respeta el máximo. |
 | `prueba_motor.py` | El motor de `servicio.py` con audio real: anuncios y promo intercalados, una entrada larga y, con `--comparar`, lo que silenció el servicio frente a lo que dicen las reglas. |
 | `prueba_transcribir.py` | `ia_transcribir.py` con el wav de una entrada roto: las demás se transcriben igual y se avisa en el log. Necesita el modelo `small` de faster-whisper ya descargado. |

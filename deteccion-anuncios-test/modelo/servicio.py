@@ -43,6 +43,7 @@ RETRASO_S = 60.0
 FUSIBLE_S = 25 * 60             # maximo de silencio en cualquier hora seguida
 OLVIDO_S = 15 * 60              # las detecciones que acabaron hace mas de esto ya no influyen
 INDICE_DIAS = 7                 # el indice carga lo que ha sonado en los ultimos dias
+SIN_DATOS_S = 30                # sin audio del directo durante esto, se da por cortado (red atascada)
 
 
 def find_ffmpeg() -> str:
@@ -643,6 +644,18 @@ def probar_con_clips(a) -> None:
         cod.cerrar()
 
 
+def vigilar(p, ultimo: list, sin_datos_s: float = SIN_DATOS_S) -> None:
+    """Hilo: si ffmpeg pasa `sin_datos_s` sin dar audio (la conexion sigue abierta pero no llega nada), lo
+    mata. Sin esto la lectura se queda bloqueada para siempre: ffmpeg no tiene tiempo maximo por defecto.
+    Al matarlo, directo() lo trata como un corte: reconecta y vuelve a anclar el reloj."""
+    while p.poll() is None:
+        if time.time() - ultimo[0] > sin_datos_s:
+            print(f"[{_hora(time.time())}] {sin_datos_s:.0f} s sin audio del directo; se reconecta", flush=True)
+            p.kill()
+            return
+        time.sleep(1)
+
+
 def directo(a) -> None:
     """La emisora en directo: ingesta -> grabador + motor -> codificador -> HTTP. No termina si se cae la red."""
     url = radios_mod.RADIOS_BY_KEY[a.radio]["url"]
@@ -663,6 +676,8 @@ def directo(a) -> None:
             if grabador:
                 grabador.descartar(recibidas)
             estado.conectado = True
+            ultimo = [arranque]
+            threading.Thread(target=vigilar, args=(p, ultimo), daemon=True).start()
             try:
                 while True:
                     datos = p.stdout.read(SR)          # medio segundo (2 bytes por muestra)
@@ -670,6 +685,7 @@ def directo(a) -> None:
                         datos = datos[:-1]
                     if not datos:
                         break
+                    ultimo[0] = time.time()
                     if grabador:
                         grabador.anadir(datos, recibidas)
                     salida = motor.procesar(datos)

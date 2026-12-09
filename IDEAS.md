@@ -23,3 +23,8 @@ Anotadas durante el trabajo sin supervisión. Ninguna está hecha; cada una nece
   la reconexión: el navegador también emite `pause` al cambiar `src` y justo antes de `ended` cuando se corta
   el directo. Habría que distinguir esos casos (por ejemplo, ignorar `pause` si `audio.ended` o si se está
   conectando) y probarlo en un móvil de verdad antes de darlo por bueno.
+- **El reloj del servicio se adelanta tras las reconexiones internas de ffmpeg.** Con `-reconnect`,
+  si la emisora cierra la conexión, ffmpeg vuelve a conectarse solo y el servicio no se entera. El reloj
+  solo se ancla al lanzar ffmpeg, así que la hora de lo grabado se adelanta lo que dure cada hueco. Se
+  podría quitar `-reconnect` y dejar que reconecte `directo()`, que vuelve a anclar el reloj. Hay que medir
+  antes con cortes reales: cambia cuánto silencio se oye en cada corte.
