@@ -87,6 +87,18 @@ def prueba_preguntar(f: Falso) -> None:
     ok(f.peticiones[-1]["auth"] == "Bearer otra", "RB_JUEZ_KEY manda sobre GEMINI_API_KEY")
     ok(res == {1: "programa", 2: "dudosa"}, f"respuesta entre texto, con un veredicto desconocido -> {res}")
 
+    for nombre, txt in (("claves al reves", '[{"v": "anuncio", "n": 1}, {"v": "programa", "n": 2}]'),
+                        ("n como texto", '[{"n": "1", "v": "anuncio"}, {"n": "2", "v": "programa"}]'),
+                        ("mayusculas", '[{"n": 1, "v": "Anuncio"}, {"n": 2, "v": "PROGRAMA"}]'),
+                        ("con otro campo en medio", '[{"n": 1, "motivo": "marca", "v": "anuncio"}, {"n": 2, "v": "programa"}]'),
+                        ("dos arrays en el texto", '[{"n":1,"v":"anuncio"},{"n":2,"v":"programa"}] y luego [nota]')):
+        f.modo = lambda casos, txt=txt: (200, txt)
+        try:
+            res = juez.preguntar(casos)
+        except Exception as e:
+            res = f"lanza {type(e).__name__}"
+        ok(res == {1: "anuncio", 2: "programa"}, f"{nombre} -> {res}")
+
     print("2. respuestas que no sirven", flush=True)
     for nombre, modo in (("sin veredictos", lambda c: (200, "No puedo ayudar con eso.")),
                          ("HTTP 429", lambda c: (429, "")), ("HTTP 500", lambda c: (500, ""))):

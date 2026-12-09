@@ -81,10 +81,30 @@ def preguntar(casos: list[dict]) -> dict[int, str]:
                                  {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
     with urllib.request.urlopen(req, timeout=180) as r:
         texto = json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"]
-    pares = re.findall(r'"n"\s*:\s*(\d+)\s*,\s*"v"\s*:\s*"(\w+)"', texto)
-    res = {int(n): v for n, v in pares if v in VEREDICTO}
+    res = leer_veredictos(texto)
     if not res:
         raise RuntimeError("respuesta sin ningun veredicto valido")
+    return res
+
+
+def leer_veredictos(texto: str) -> dict[int, str]:
+    """{n: veredicto} de la respuesta del modelo. Primero como array JSON (las claves en cualquier orden, n como
+    numero o texto, el veredicto en mayusculas o minusculas); si no se puede, buscando los pares en el texto."""
+    res: dict[int, str] = {}
+    m = re.search(r"\[.*\]", texto or "", re.S)
+    if m:
+        try:
+            for o in json.loads(m.group(0)):
+                if isinstance(o, dict) and str(o.get("n", "")).strip().isdigit():
+                    v = str(o.get("v", "")).strip().lower()
+                    if v in VEREDICTO:
+                        res[int(str(o["n"]).strip())] = v
+        except ValueError:
+            pass
+    if not res:
+        for n, v in re.findall(r'"n"\s*:\s*"?(\d+)"?\s*,\s*"v"\s*:\s*"(\w+)"', texto or ""):
+            if v.lower() in VEREDICTO:
+                res[int(n)] = v.lower()
     return res
 
 
