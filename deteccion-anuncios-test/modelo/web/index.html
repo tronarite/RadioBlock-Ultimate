@@ -226,8 +226,11 @@ function pintar(e){
   pintarEmisoras(e);
 }
 async function actualizar(){
-  try { pintar(await (await fetch('/estado.json', { cache: 'no-store' })).json()); }
+  // con tiempo maximo: una peticion colgada (cambio de red en el movil) dejaria de programar las siguientes
+  const c = new AbortController(), limite = setTimeout(() => c.abort(), 8000);
+  try { pintar(await (await fetch('/estado.json', { cache: 'no-store', signal: c.signal })).json()); }
   catch (x) { $('estado').className = 'estado cortado'; $('estadoTexto').textContent = 'Sin conexión con RadioBlock'; }
+  clearTimeout(limite);
   clearTimeout(temporizador);
   temporizador = setTimeout(actualizar, quiere && !document.hidden ? 4000 : 20000);
 }
