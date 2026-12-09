@@ -58,9 +58,11 @@ nuevos.
 
 ## Estado
 
-Las pruebas sin conexión están hechas. Desde el 3-dic corre en el PC shinji como prueba real, con
-catálogo nuevo aprendido allí (1-2 días hasta que silencia bien). Falta la clave de Gemini,
-escucharlo unos días y llevarlo a asuka: tareas T9 a T11 de la guía.
+Las pruebas sin conexión están hechas. El 3-dic se montó en el PC shinji como prueba real, con el
+catálogo del 6-nov (el de después de T5) y el mismo ffmpeg 7.1 de asuka, y quedó parado ese mismo
+día a petición del usuario (se vuelve a encender con `arrancar.ps1`). Al arrancar silencia poco
+hasta que la primera vuelta del ciclo vuelve a encontrar las entradas en el directo (hasta 2 h).
+Falta la clave de Gemini, escucharlo unos días y llevarlo a asuka: tareas T9 a T11 de la guía.
 
 ## Más detalle
 

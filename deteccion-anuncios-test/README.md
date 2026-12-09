@@ -14,7 +14,7 @@ Resumen de la sección 9 de la guía (registro de avance), que manda si algo no 
 | T6 Motor | Pruebas sintéticas y velocidad pasan (3 h en 2,4 min). La comparación de 3 h reales no llega al 90 % pedido (75,7 %): el escaneo sin conexión apunta cada detección con la duración entera de la entrada aunque solo suene un trozo; del audio que coincide de verdad, el servicio deja mudo el 94 %. Se decide al escuchar (T7-1). |
 | T7 Servicio | Hecho en `servicio.py` (ingesta, grabación, MP3, HTTP). En el PC: directo real, clips cada 10,000 s, recuperación tras cortar la entrada, dos oyentes a la vez y memoria estable (~191 MB en 34 min). Falta la comprobación 1: que el usuario lo escuche diez minutos. |
 | T8 Autocorrección | Hecho. La salud y la regla de conducta van en cada vuelta; la conducta cuenta las promos (P) como vecinas (degrada 0 anuncios buenos en los dos catálogos de prueba; sin ellas, 79). |
-| T9 Despliegue | Corriendo en el PC shinji desde el 3-dic (datos en `data\produccion\`, catálogo nuevo). El juez va con Gemini por defecto: falta que el usuario ponga la clave. asuka, más adelante y con su permiso. |
+| T9 Despliegue | Montado en el PC shinji el 3-dic (datos en `data\produccion\`, catálogo de después de T5 con el ffmpeg 7.1 de asuka); parado ese día a petición del usuario. El juez va con Gemini por defecto: falta que el usuario ponga la clave. asuka, más adelante y con su permiso. |
 | T10 Escuchar | Pendiente (tres días con el usuario). |
 | T11 Cierre | Pendiente. Adelantado: retirada de `backend/`, de la revisión manual y del piloto `en_vivo.py`. También `capture.py` (su `find_ffmpeg` está ya en `servicio.py`). Queda el arranque automático y el merge a `main`. |
 
@@ -23,7 +23,7 @@ Resumen de la sección 9 de la guía (registro de avance), que manda si algo no 
 1. **Crear la clave gratuita** en Google AI Studio (https://aistudio.google.com/apikey) y ponerla
    él mismo en `deteccion-anuncios-test\modelo\data\produccion\juez.env` del PC, en la línea
    `RB_JUEZ_KEY=`. La URL y el modelo (`gemini-3.8-flash`) ya son los de por defecto.
-2. **Escuchar** `http://100.78.74.20:8070/` unos días (T7-1 y T10).
+2. **Escuchar** `http://100.78.74.20:8070/` unos días (T7-1 y T10), tras encenderlo con `modelo\arrancar.ps1`.
 3. **Más adelante, asuka** (T9): permiso para arrancarla. Ojo: la primera vuelta con retención de
    3 días borra los clips antiguos de asuka (unos 53 GB; hay copia de 2 días en el PC).
 
@@ -51,6 +51,9 @@ Resumen de la sección 9 de la guía (registro de avance), que manda si algo no 
 | `pruebas/simular_reglas.py` | Aplica las reglas a las detecciones de un catálogo y mide el resultado. |
 | `pruebas/prueba_motor.py` | Prueba el motor de `servicio.py`; con `--comparar`, frente a las reglas. |
 | `pruebas/juez_ciegas.py` | Prueba a ciegas del juez contra las respuestas del 6-nov. |
+| `pruebas/prueba_juez.py` | El juez sin conexión ni clave, con un servidor falso en lugar de Gemini. |
+| `pruebas/prueba_http.py` | Las rutas HTTP del servicio y las cifras de `estado.json`. |
+| `pruebas/prueba_audio.py` | La lectura de audio con clips que faltan o están rotos. |
 
 Detalle de las pruebas en `modelo/pruebas/README.md`.
 
@@ -70,10 +73,13 @@ el de después de T5.
 ..\.venv\Scripts\python.exe servicio.py --radio cadena_ser --fuente data\clips\cadena_ser --desde 20261106_080000 --hasta 20261106_110000 --sin-http --sin-grabar --csv data\pruebas\silencios_t6.csv
 ..\.venv\Scripts\python.exe pruebas\prueba_motor.py --comparar data\pruebas\silencios_t6.csv
 ..\.venv\Scripts\python.exe pruebas\juez_ciegas.py                              # necesita modelo de lenguaje
+..\.venv\Scripts\python.exe pruebas\prueba_juez.py                              # juez sin conexion
+..\.venv\Scripts\python.exe pruebas\prueba_http.py                              # rutas y estado.json
+..\.venv\Scripts\python.exe pruebas\prueba_audio.py                             # clips que faltan o rotos
 ```
 
 El CSV de silencios se añade al final: bórralo antes de repetir la comparación. `juez_ciegas.py`
-no es sin conexión: usa Gemini con la clave de `data\juez.env` (o cualquier API compatible con
+no es sin conexión: usa Gemini con la clave de `data\juez.env` o de `data\produccion\juez.env` (o cualquier API compatible con
 OpenAI fijando `RB_JUEZ_URL`, `RB_JUEZ_KEY` y `RB_JUEZ_MODELO`).
 
 ## Datos
