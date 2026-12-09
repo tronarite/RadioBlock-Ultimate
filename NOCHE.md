@@ -15,6 +15,11 @@
   `ffmpeg.exe` da error en vez de usar otro sin avisar. Además, los mensajes mandaban ejecutar un
   `instalar.ps1` que no existe; ahora dicen cómo crear el entorno.
   Lo comprobé cargando `comun.ps1` con 6 combinaciones de opciones, sin arrancar nada.
+- Vuelta 4: **un WAV borrado o roto paraba el aprendizaje.** Hacía fallar la vuelta entera del ciclo cada 2 h,
+  hasta que el clip salía de la ventana de 36 h. Ahora ese clip cuenta como silencio y el log lo avisa una vez.
+  Con audio real el resultado es idéntico: mismo md5 que con el código anterior en dos horas reales.
+  La prueba nueva `pruebas/prueba_audio.py` falla con el código viejo y pasa con el nuevo.
+  Hoy no pasaba: en producción no hay clips y en el banco de pruebas no falta ninguno.
 
 **A medias:** nada.
 
@@ -32,8 +37,7 @@ Para integrarlo: `git merge noche/2026-12-09` estando en `beta`.
 **Sin verificar (vuelta 3):** `arrancar.ps1` no se ha ejecutado de punta a punta. Si algo fallara,
 arrancaría el servicio de verdad. Solo se ha probado `comun.ps1`, que es donde estaba el fallo.
 
-**Siguiente paso:** revisar `ciclo_catalogo.py` ante fallos de disco o bases bloqueadas, y la
-documentación (README, GUIA_IA) frente al código.
+**Siguiente paso:** comparar la documentación (README, GUIA_IA) con el código: opciones, rutas y cifras.
 
 ## Estado de las pruebas al empezar (9-dic)
 
@@ -52,3 +56,4 @@ No se ha arrancado el servicio ni el ciclo. `data/produccion` es el despliegue d
 | 1 | Prueba del juez sin conexión (`prueba_juez.py`) | 19/19. Cubre: ruta `/chat/completions`, clave (`RB_JUEZ_KEY` manda sobre `GEMINI_API_KEY`), modelo por defecto, respuesta limpia y entre texto, veredictos desconocidos, sin veredictos y HTTP 429/500. De punta a punta sobre una copia temporal: sin clave no hace nada, guarda un veredicto por entrada con su fuente, las `dudosa` no se repiten, y con el modelo caído avisa y no guarda. Commit `ed42939`. |
 | 2 | Prueba del servidor HTTP (`prueba_http.py`) y arreglo de `Estado._silencios` | Antes del arreglo la prueba falla (`bloques_hoy=1` con 2 silencios); después pasa: 22/22. `prueba_motor` sigue correcta. Commit `c2600de`. |
 | 3 | `comun.ps1` y `arrancar.ps1` con entradas raras | Fallo: `-Ffmpeg` se ignoraba siempre (choque de mayúsculas en PowerShell). Arreglado; además, error si la carpeta no tiene `ffmpeg.exe`. Mensajes de `instalar.ps1` (no existe) corregidos. Comprobado con 6 combinaciones (por defecto, datos con espacios, datos relativos, IP dada, ffmpeg inexistente y ffmpeg válido) y sin errores de sintaxis en los 4 `.ps1`. Commit `d9b474a`. |
+| 4 | El ciclo ante fallos de disco: carpeta de datos vacía (instalación nueva), copia de `base-t0` sin audio | Carpeta vacía: la vuelta termina bien («sin audio todavía»). Sin audio: la vuelta entera fallaba por un solo WAV ausente. Arreglado en `audio.load_range` (clip ilegible = hueco, un aviso por clip). md5 de `load_range` igual que antes en 2026-11-06 08:00 y 2026-11-05 13:00. `prueba_audio` 6/6 (falla con el código viejo); `prueba_motor` correcta. Commit `7ca558b`. |

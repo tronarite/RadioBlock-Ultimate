@@ -15,3 +15,6 @@ Anotadas durante el trabajo sin supervisión. Ninguna está hecha; cada una nece
   motor necesitaría HTTPS (`tailscale serve`). Cancelado por el usuario el 3-dic; queda aquí por si vuelve.
 - **Instalador.** Un `instalar.ps1` que cree `..\.venv`, instale `requirements.txt` y compruebe ffmpeg
   dejaría el despliegue en otro equipo en dos comandos.
+- **Errores del ciclo más fáciles de diagnosticar.** `ciclo_catalogo.main` solo imprime `error en la vuelta: <error>`,
+  sin la línea donde ocurrió; con `traceback.print_exc()` se vería. Además, si una emisora falla, las demás
+  se quedan sin esa vuelta (con una sola emisora da igual).
