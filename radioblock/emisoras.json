@@ -1,0 +1,8 @@
+{
+  "ser": {"nombre": "Cadena SER", "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/CADENASER.mp3"},
+  "cope": {"nombre": "COPE", "url": "https://flucast09-h-cloud.flumotion.com/cope/net1.mp3"},
+  "ondacero": {"nombre": "Onda Cero", "url": "https://atres-live.ondacero.es/live/ondacero/bitrate_1.m3u8"},
+  "los40": {"nombre": "LOS40", "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/LOS40.mp3"},
+  "dial": {"nombre": "Cadena Dial", "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL.mp3"},
+  "kiss": {"nombre": "Kiss FM", "url": "https://kissfm.kissfmradio.cires21.com/kissfm.mp3"}
+}

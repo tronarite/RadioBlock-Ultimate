@@ -1,70 +1,78 @@
 # RadioBlock
 
-Escuchar una emisora de radio por internet sin anuncios. Se abre una dirección del servidor de
-casa (asuka) y se oye la emisora con unos 60 s de retraso y con los bloques publicitarios enteros
-en silencio. Funciona solo: no hay revisión humana. Uso personal, dentro de la red privada
-(Tailscale). Hoy se usa con Cadena SER.
+La radio de siempre, con música suave en vez de anuncios. Vale para cualquier emisora que se pueda
+oír por internet y aprende solo: nadie tiene que marcar nada.
+
+## Arrancar
+
+Hace falta Python 3.10 o posterior y ffmpeg (`winget install Gyan.FFmpeg`). En Windows:
+
+```powershell
+.\arrancar.ps1                          # Cadena SER, en http://localhost:8070/
+.\arrancar.ps1 ser cope los40           # varias a la vez; la web deja elegir
+.\arrancar.ps1 https://.../directo.mp3  # cualquier otra emisora, por su dirección
+.\arrancar.ps1 ser --host 0.0.0.0       # para oírla también desde el móvil
+```
+
+La primera vez instala lo necesario y descarga los modelos (unos 600 MB). Se para con Ctrl+C.
+En otros sistemas: `pip install -r requirements.txt` y `python -m radioblock ser`.
+
+- `http://<equipo>:8070/`: la web, con el botón de escuchar.
+- `http://<equipo>:8070/ser/directo.mp3`: lo mismo para VLC o una app de radio.
+
+Emisoras con nombre propio: `ser`, `cope`, `ondacero`, `los40`, `dial` y `kiss`
+(`radioblock/emisoras.json`). `--host 0.0.0.0` la abre a toda la red: no hay contraseña, así que
+úsalo solo en casa o dentro de una red privada.
 
 ## Cómo funciona
 
-1. **Catálogo por repetición**: el audio que se repite a lo largo del día (cuñas, promos,
-   sintonías) se descubre con una huella acústica (tipo Shazam) y se guarda en un catálogo.
-2. **Juez**: cada entrada del catálogo se transcribe y un modelo de lenguaje gratuito decide si es
-   anuncio o programa.
-3. **Servicio**: un proceso por emisora graba, reconoce lo que suena contra el catálogo, silencia
-   los bloques y emite el resultado por HTTP. Como va 60 s por detrás, silencia desde el primer
-   segundo.
-4. **Ciclo**: un proceso de prioridad baja repasa cada 2 h lo grabado, amplía el catálogo, llama
-   al juez y caduca lo que deja de sonar.
+La radio suena con un minuto de retraso. En ese minuto:
 
-## Cómo se usa
+1. **Oye** lo que se dice (faster-whisper, en el propio equipo).
+2. **Puntúa** cada 5 segundos cuánto suena a anuncio, por el sentido del texto y no por una lista
+   de marcas: por eso reconoce anuncios que nunca ha oído y sirve para otras emisoras.
+3. **Recuerda**: compara el sonido con la huella de los anuncios que ya quitó.
+4. **Decide** por bloques enteros, no por frases sueltas, y ajusta el corte a la pausa más cercana.
+5. **Cambia** el bloque por la sintonía, que se genera por código (no hay ningún archivo de música).
+6. **Aprende**: guarda la huella de lo que ha quitado. Si más tarde eso mismo suena en mitad de un
+   programa, le baja la nota y acaba olvidándolo.
 
-Se abre la web en el navegador (móvil u ordenador) y se le da a play:
+Si algo falla o el equipo no da abasto, la radio suena tal cual; nunca se queda muda. Y si se
+pasara de 8 minutos seguidos de música, o de 25 en una hora, vuelve la radio.
 
-- `http://<equipo>:8070/`: la web. Nombre de la emisora, botón de play, volumen, un aviso mientras
-  está silenciando anuncios, cuánto ha silenciado hoy y cuántos anuncios conoce. Se reconecta sola
-  y en el móvil se controla desde la pantalla de bloqueo.
-- `http://<equipo>:8070/directo.mp3`: el mismo audio para cualquier reproductor (VLC, apps de radio).
+No usa servicios de pago, claves ni internet, salvo para recibir la emisora.
 
-`<equipo>` es la IP de Tailscale del equipo donde corre (o `127.0.0.1` en el propio equipo). Cada
-emisora tiene su puerto (8070 es Cadena SER); si corren varias, la web muestra un selector.
-La web es `deteccion-anuncios-test/modelo/web/index.html` y la sirve el propio servicio.
+## Qué hay en `radioblock/`
 
-## Añadir una emisora
-
-1. Una entrada en `deteccion-anuncios-test/modelo/radios.py` (`key`, `nombre`, `url` y otro
-   `puerto`).
-2. Otra línea de servicio en `arrancar.ps1` (`servicio.py --radio <clave>`).
-3. Su clave en `--radios` del ciclo, en ese mismo script.
-
-## Operar asuka o el PC
-
-Desde `deteccion-anuncios-test\modelo` (los scripts saben en qué equipo están; en el PC los datos
-van a `data\produccion\`, aparte del banco de pruebas):
+| Archivo | Para qué |
+|---|---|
+| `motor.py` | El motor: retraso, decisión, música y aprendizaje |
+| `oido.py` | De audio a palabras |
+| `clasificador.py`, `pesos.npz` | De palabras a «suena a anuncio» |
+| `huella.py`, `memoria.py` | Huella del sonido y lo aprendido (un SQLite por emisora en `datos/`) |
+| `servidor.py`, `web/`, `__main__.py` | Recibir la emisora, emitir el MP3, la página y el arranque |
+| `probar.py` | Pasar una grabación por el motor y ver qué quita |
+| `pruebas.py` | Pruebas automáticas, medio minuto |
+| `entrenar.py` | Rehacer `pesos.npz` (no hace falta para usarlo) |
 
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File arrancar.ps1   # arranca lo que falte
-powershell -NoProfile -ExecutionPolicy Bypass -File estado.ps1     # procesos, disco, logs
-powershell -NoProfile -ExecutionPolicy Bypass -File parar.ps1      # para todo
+python -m unittest radioblock.pruebas
+python -m radioblock.probar grabacion.mp3 --texto --salida limpia.mp3
 ```
 
-`arrancar.ps1 -Reiniciar` relanza el ciclo (tras un `git pull`) y `-ReiniciarServicio`
-relanza el servicio (corta la emisión unos segundos). Los logs son `servicio_<clave>.log` (uno por emisora) y `ciclo.log`.
+## Qué tal lo hace
 
-El juez usa la API gratuita de Google (Gemini). La clave se crea en Google AI Studio y se pone a
-mano en `juez.env` dentro de la carpeta de datos (`RB_JUEZ_KEY=...`); `arrancar.ps1` crea el
-archivo vacío y avisa mientras falte. Sin clave todo funciona salvo que no se confirman anuncios
-nuevos.
+Medido el 2026-12-21 con el motor completo y sin memoria previa, comparando con anuncios marcados
+leyendo la transcripción (la referencia puede tener algún fallo de unos segundos):
 
-## Estado
+- **Cadena SER**, cuatro horas que no se usaron para entrenar: calla el 88 % del tiempo de anuncios
+  (los otros son sobre todo el principio o el final de un bloque) y, por error, cerca de 1 minuto
+  de programa por hora. Las autopromociones de la emisora a veces caen y a veces no.
+- **Otras emisoras** (25 minutos de noche de cada una): en COPE y Onda Cero calló los tres bloques,
+  salvo algún trozo. En Dial, Kiss y LOS40 no calló canciones, solo una promoción.
+- **Coste**: dos emisoras a la vez gastan un núcleo de CPU y unos 850 MB de memoria. No hace falta
+  gráfica; si hay una NVIDIA, la usa (ver `requirements.txt`).
 
-Las pruebas sin conexión están hechas. El 3-dic se montó en el PC shinji como prueba real, con el
-catálogo del 6-nov (el de después de T5) y el mismo ffmpeg 7.1 de asuka, y quedó parado ese mismo
-día a petición del usuario (se vuelve a encender con `arrancar.ps1`). Al arrancar silencia poco
-hasta que la primera vuelta del ciclo vuelve a encontrar las entradas en el directo (hasta 2 h).
-Falta la clave de Gemini, escucharlo unos días y llevarlo a asuka: tareas T9 a T11 de la guía.
+## Licencia
 
-## Más detalle
-
-[`deteccion-anuncios-test/docs/GUIA_IA.md`](deteccion-anuncios-test/docs/GUIA_IA.md): diseño,
-decisiones, estado comprobado, tareas y diagnóstico.
+MIT (`LICENSE`).

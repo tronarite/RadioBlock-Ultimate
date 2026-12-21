@@ -23,3 +23,6 @@ deteccion-anuncios-test/modelo/data/
 
 # Logs del servicio y del ciclo (llevan textos de anuncios): no van al repo
 deteccion-anuncios-test/modelo/*.log
+
+# Lo que aprende el motor (huellas y horas de cada emisora)
+/datos/
