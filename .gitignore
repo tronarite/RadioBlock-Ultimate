@@ -26,3 +26,6 @@ deteccion-anuncios-test/modelo/*.log
 
 # Lo que aprende el motor (huellas y horas de cada emisora)
 /datos/
+
+# Compilacion de Rust
+/target/
