@@ -20,3 +20,6 @@ cc = "1"                    # compila nativo/rb_whisper.c
 
 [profile.release]
 strip = true
+lto = true                  # un .exe mas pequeno; compilar tarda un poco mas
+codegen-units = 1
+# `panic` se queda en "unwind": el motor y el servidor atrapan los panics para que la radio siga

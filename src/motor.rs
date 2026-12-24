@@ -8,8 +8,6 @@
 //! El tiempo se cuenta en segundos de emision recibida (muestra / SR). `analizar` y `sacar` van en hilos
 //! distintos: si el analisis se retrasa, la radio suena tal cual (nunca se queda muda por un fallo nuestro).
 //!
-//! Referencia: radioblock/motor.py.
-//!
 //! Cerrojos: `salida` se coge poco rato (copiar audio, leer o escribir el estado de emision) y **nunca** mientras
 //! se llama al oido, al clasificador o se calculan huellas; lo del analisis va en `analisis`, que `entra` y
 //! `sacar` no tocan. Ninguno de los dos hilos espera al otro mas que eso.
@@ -55,15 +53,13 @@ const PREVIO_MAX: usize = 5 * SR;
 const REJILLA: usize = 3 * h::SALTO;
 const TROZO_MAX: usize = (TROZO_MAX_S * SR as f64) as usize;
 
-/// Camino mas probable (Viterbi de dos estados) para las evidencias `e`, viniendo del estado `desde`.
-///
-/// Como en Python, `desde` no llega a pesar: el primer paso no paga el cambio.
+/// Camino mas probable (Viterbi de dos estados) para las evidencias `e`, viniendo del estado `desde`: apartarse
+/// de el cuesta `cambio`, tambien en el primer paso.
 pub fn decidir(e: &[f64], desde: bool, cambio: f64) -> Vec<bool> {
     let mut d = if desde { [-cambio, 0.0] } else { [0.0, -cambio] };
     let mut atras = Vec::with_capacity(e.len());
-    for (i, &x) in e.iter().enumerate() {
-        let c = if i > 0 { cambio } else { 0.0 };
-        let m = [[d[0], d[1] - c], [d[0] - c, d[1]]]; // [estado nuevo][estado anterior]
+    for &x in e {
+        let m = [[d[0], d[1] - cambio], [d[0] - cambio, d[1]]]; // [estado nuevo][estado anterior]
         let de = [usize::from(m[0][1] > m[0][0]), usize::from(m[1][1] > m[1][0])];
         atras.push(de);
         d = [m[0][de[0]] - x / 2.0, m[1][de[1]] + x / 2.0];
@@ -160,7 +156,9 @@ fn pausa(x: &[f32], desde_s: f64, hasta_s: f64, centro_s: Option<f64>) -> usize 
         return a;
     }
     let db: Vec<f64> = x[a..a + k * M]
-        .chunks_exact(M)
+        .as_chunks::<M>()
+        .0
+        .iter()
         .map(|tramo| {
             let media = (tramo.iter().map(|&v| (v * v) as f64).sum::<f64>() / M as f64) as f32;
             (10.0 * (media + 1e-9).log10()) as f64
@@ -217,7 +215,6 @@ pub struct EstadoMotor {
     /// Principio del bloque en curso (solo vale si `mudo`).
     pub desde_s: f64,
     pub recibido_s: f64,
-    pub analizado_s: f64,
     /// Veces que el equipo no ha dado abasto.
     pub saltos: u64,
 }
@@ -242,9 +239,11 @@ struct Salida {
     base: usize,                    // muestra del principio de buf
     pos: i64,                       // lo siguiente que sale
     cambios: VecDeque<(f64, bool)>, // decisiones por aplicar, en orden
-    mudo: bool,
+    quiere: bool,                   // lo decidido: esto es un bloque de anuncios
+    mudo: bool,                     // lo que suena: `quiere`, salvo que haya saltado un fusible
     desde: f64,
-    fusible: bool,
+    fusible: bool,              // ha saltado: suena la radio hasta que acabe el bloque decidido
+    retenidos: Vec<(f64, f64)>, // los tramos en que ha pasado eso (el que sigue abierto acaba en infinito)
     vol: f64,
     gan: f64,
     i_mus: usize,
@@ -282,12 +281,26 @@ impl Salida {
         anotar.push((ahora - (t - self.desde), ahora));
     }
 
-    fn vigilar_fusibles(&mut self, t: f64, ahora: f64, anotar: &mut Vec<(f64, f64)>) {
-        let antes: f64 =
-            self.recientes.iter().filter(|x| x.1 > t - 3600.0).map(|&(a, b)| b - a.max(t - 3600.0)).sum();
-        if t - self.desde > BLOQUE_MAX_S || antes + (t - self.desde) > HORA_MAX_S {
+    /// Salta si el bloque en curso, o la musica de la ultima hora, se pasa. Hasta que no acabe lo decidido no se
+    /// vuelve a silenciar.
+    fn vigilar_fusibles(&mut self, t: f64) {
+        if !self.quiere || self.fusible {
+            return;
+        }
+        let antes: f64 = self.recientes.iter().filter(|x| x.1 > t - 3600.0).map(|&(a, b)| b - a.max(t - 3600.0)).sum();
+        let este = if self.mudo { t - self.desde } else { 0.0 };
+        if este > BLOQUE_MAX_S || antes + este > HORA_MAX_S {
             self.fusible = true;
-            self.cambiar(false, t, ahora, anotar);
+            self.retenidos.push((t, f64::INFINITY));
+        }
+    }
+
+    /// El bloque decidido se ha acabado: el fusible, si habia saltado, deja de retener la radio.
+    fn soltar_fusible(&mut self, t: f64) {
+        if std::mem::take(&mut self.fusible)
+            && let Some(r) = self.retenidos.last_mut()
+        {
+            r.1 = t;
         }
     }
 }
@@ -319,9 +332,11 @@ impl Motor {
                 base: 0,
                 pos: -(retraso as i64),
                 cambios: VecDeque::new(),
+                quiere: false,
                 mudo: false,
                 desde: 0.0,
                 fusible: false,
+                retenidos: Vec::new(),
                 vol: 1500.0,
                 gan: 0.0,
                 i_mus: 0,
@@ -461,18 +476,15 @@ impl Motor {
 
     fn recuerdo(&self, an: &Analisis, k: u32) -> f64 {
         let (a, b) = ((k as f64 - 0.5) * PASO_S, (k as f64 + 0.5) * PASO_S);
-        let s: f64 = an
-            .vistos
-            .iter()
-            .map(|&(id, t, _)| (b.min(t + PASO_S) - a.max(t)).max(0.0) * self.mem.valor(id))
-            .sum();
+        let s: f64 =
+            an.vistos.iter().map(|&(id, t, _)| (b.min(t + PASO_S) - a.max(t)).max(0.0) * self.mem.valor(id)).sum();
         PESO_MEMORIA * (s / PASO_S).clamp(-1.0, 1.0)
     }
 
     fn decidir_bloques(&self, an: &Analisis, fin: f64) {
-        let (pos, mudo) = {
+        let (pos, quiere) = {
             let s = self.salida();
-            (s.pos as f64 / SR as f64, s.mudo)
+            (s.pos as f64 / SR as f64, s.quiere)
         };
         let k0 = (pos / PASO_S).ceil().max(0.0) as u32;
         let Some(&k1) = an.texto.keys().next_back().filter(|&&k1| k1 >= k0) else { return };
@@ -480,22 +492,22 @@ impl Motor {
             .map(|k| (an.texto.get(&k).copied().unwrap_or(0.0) + SESGO + self.recuerdo(an, k)).clamp(-4.0, 4.0))
             .collect();
         let mut cambios = VecDeque::new();
-        let mut antes = mudo;
-        for (k, v) in (k0..).zip(decidir(&e, mudo, CAMBIO)) {
+        let mut antes = quiere;
+        for (k, v) in (k0..).zip(decidir(&e, quiere, CAMBIO)) {
             if v != antes {
                 cambios.push_back((self.borde((k as f64 - 0.5) * PASO_S, fin), v));
                 antes = v;
             }
         }
-        self.publicar(cambios, mudo);
+        self.publicar(cambios, quiere);
     }
 
-    /// Deja las decisiones para `sacar`. `mudo_visto`: como estaba la salida cuando se tomaron.
-    fn publicar(&self, mut cambios: VecDeque<(f64, bool)>, mudo_visto: bool) {
+    /// Deja las decisiones para `sacar`. `quiere_visto`: lo decidido en la salida cuando se tomaron.
+    fn publicar(&self, mut cambios: VecDeque<(f64, bool)>, quiere_visto: bool) {
         let mut s = self.salida();
         // mientras se decidia, `sacar` ha puesto la musica con la lista vieja: los cambios de la nueva parten de
         // la radio, asi que se vuelve a ella (si no, una lista vacia dejaria la musica puesta)
-        if s.mudo && !mudo_visto {
+        if s.quiere && !quiere_visto {
             cambios.push_front((0.0, false));
         }
         s.cambios = cambios;
@@ -520,7 +532,18 @@ impl Motor {
     /// Con los bloques ya emitidos: votan los trozos reconocidos y se guarda lo que no se conocia.
     fn aprender(&self, an: &mut Analisis) -> Res<()> {
         let ahora = self.hora();
-        let pend = std::mem::take(&mut self.salida().pend);
+        self.mem.olvidar(ahora)?;
+        // todo de una vez: un bloque que se cierre despues de mirar tambien empieza despues de `pos`
+        let (pend, pos, anuncios) = {
+            let mut s = self.salida();
+            let pos = s.pos as f64 / SR as f64;
+            s.retenidos.retain(|r| r.1 > pos - 3600.0);
+            let mut anuncios: Vec<(f64, f64)> = s.recientes.iter().chain(&s.retenidos).copied().collect();
+            if s.mudo {
+                anuncios.push((s.desde, f64::INFINITY));
+            }
+            (std::mem::take(&mut s.pend), pos, anuncios)
+        };
         let mut nuevos = Vec::new();
         for (a, b) in pend {
             let v: Vec<f64> = an
@@ -566,14 +589,10 @@ impl Motor {
         if !nuevos.is_empty() {
             self.mem.aprender(&nuevos, ahora)?;
         }
-        let limite = {
-            let s = self.salida();
-            let pos = s.pos as f64 / SR as f64;
-            if s.mudo { pos.min(s.desde) } else { pos }
-        };
-        // reconocido pero no silenciado: voto en contra
+        // reconocido y del todo fuera de lo silenciado (o que se tenia que silenciar): voto en contra
         for x in &mut an.vistos {
-            if !x.2 && x.1 + PASO_S + 5.0 < limite {
+            let (a, b) = (x.1, x.1 + PASO_S);
+            if !x.2 && b + 5.0 < pos && !anuncios.iter().any(|&(i, f)| i < b && a < f) {
                 self.mem.votar(x.0, false, ahora)?;
                 x.2 = true;
             }
@@ -592,26 +611,28 @@ impl Motor {
         let mut guarda = self.salida();
         let s = &mut *guarda;
         let n = (s.base + s.buf.len()) as i64;
+        let analizado = self.ana.load(SeqCst) as i64;
         while s.pos + M as i64 + espera <= n {
             let t = s.pos as f64 / SR as f64;
-            let mut quiere = s.mudo;
             while let Some(&(cuando, v)) = s.cambios.front() {
                 if cuando > t + RAMPA_S / 2.0 {
                     break;
                 }
-                quiere = v;
+                s.quiere = v;
                 s.cambios.pop_front();
             }
-            if s.fusible {
-                s.fusible = quiere; // tras saltar, no se silencia hasta que acabe ese bloque
-                quiere = false;
+            // el analisis se ha atascado (colgado, sin fallar): de aqui en adelante nadie ha decidido nada
+            if !todo && s.pos + M as i64 > analizado {
+                s.quiere = false;
+                s.cambios.clear();
+            }
+            if !s.quiere {
+                s.soltar_fusible(t);
             }
             if s.pos >= 0 {
                 let ahora = self.hora() - self.retraso as f64 / SR as f64; // hora de emision de lo que sale
-                s.cambiar(quiere, t, ahora, &mut anotar);
-                if s.mudo {
-                    s.vigilar_fusibles(t, ahora, &mut anotar);
-                }
+                s.vigilar_fusibles(t);
+                s.cambiar(s.quiere && !s.fusible, t, ahora, &mut anotar);
             }
             let meta = if s.mudo || s.pos < 0 { 0.0 } else { 1.0 };
             let g1 = s.gan + (meta - s.gan).clamp(-paso, paso);
@@ -647,7 +668,8 @@ impl Motor {
             s.pos += M as i64;
             sale.extend(y.iter().flatten().flat_map(|&v| (v.clamp(-32768.0, 32767.0) as i16).to_le_bytes()));
         }
-        let limite = s.pos.min(self.ana.load(SeqCst) as i64) - 6 * SR as i64;
+        // lo que se ha quedado mas de un retraso sin analizar ya no se analizara: se saltara
+        let limite = s.pos.min(analizado.max(n - self.retraso as i64)) - 6 * SR as i64;
         let sobra = (limite - s.base as i64).clamp(0, s.buf.len() as i64) as usize;
         s.buf.drain(..sobra);
         s.base += sobra;
@@ -669,7 +691,6 @@ impl Motor {
             mudo: s.mudo,
             desde_s: s.desde,
             recibido_s: self.n.load(SeqCst) as f64 / SR as f64,
-            analizado_s: self.ana.load(SeqCst) as f64 / SR as f64,
             saltos: self.saltos.load(SeqCst),
         }
     }
@@ -700,14 +721,14 @@ impl Motor {
 
 #[cfg(test)]
 mod pruebas {
-    //! Las de radioblock/pruebas.py (audio sintetico y sin modelos), las del reparto entre hilos y las que
+    //! Las del motor (audio sintetico y sin modelos), las del reparto entre hilos y las que
     //! comparan con los vectores de la version Python (datos/base/golden; sin ellos se saltan).
     use std::collections::HashSet;
     use std::f64::consts::TAU;
     use std::path::PathBuf;
+    use std::sync::LazyLock;
     use std::sync::atomic::{AtomicU8, AtomicUsize};
     use std::sync::mpsc;
-    use std::sync::LazyLock;
     use std::time::Duration;
 
     use super::*;
@@ -718,7 +739,7 @@ mod pruebas {
     const PANIC: u8 = 2;
 
     /// `numpy.random.default_rng(semilla).uniform` (SeedSequence + PCG64): asi el audio sintetico es el mismo
-    /// que el de radioblock/pruebas.py.
+    /// que el de las medidas de la version Python.
     struct Azar {
         estado: u128,
         inc: u128,
@@ -780,7 +801,11 @@ mod pruebas {
     }
 
     fn muestras(x: &[u8]) -> Vec<[i16; 2]> {
-        x.as_chunks::<4>().0.iter().map(|&[a, b, c, d]| [i16::from_le_bytes([a, b]), i16::from_le_bytes([c, d])]).collect()
+        x.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[a, b, c, d]| [i16::from_le_bytes([a, b]), i16::from_le_bytes([c, d])])
+            .collect()
     }
 
     /// Hace de oido y de clasificador: `anuncios` son los tramos (s) que el texto delata.
@@ -859,11 +884,33 @@ mod pruebas {
         assert_eq!(s, "0000011111000");
     }
 
+    /// Contra todos los caminos posibles: cada cambio cuesta, tambien el primero (venir de `desde`).
+    #[test]
+    fn decidir_cobra_el_cambio_desde_el_primer_paso() {
+        // 4 puntos de texto no compensan un cambio de 5; venia de programa o de anuncio
+        assert_eq!(decidir(&[4.0], false, CAMBIO), [false]);
+        assert_eq!(decidir(&[-4.0], true, CAMBIO), [true]);
+        let mut azar = Azar::new(3);
+        for caso in 0..300 {
+            let n = 1 + caso % 8;
+            let e: Vec<f64> = (0..n).map(|_| azar.uniforme(-4.0, 4.0)).collect();
+            let desde = caso % 2 == 0;
+            let nota = |s: &[bool]| {
+                let cambios = s.iter().zip([desde].iter().chain(s)).filter(|(a, b)| a != b).count();
+                let texto: f64 = e.iter().zip(s).map(|(&x, &v)| if v { x / 2.0 } else { -x / 2.0 }).sum();
+                texto - CAMBIO * cambios as f64
+            };
+            let mejor = (0..1u32 << n)
+                .map(|bits| nota(&(0..n).map(|i| bits >> i & 1 == 1).collect::<Vec<_>>()))
+                .fold(f64::NEG_INFINITY, f64::max);
+            assert!((nota(&decidir(&e, desde, CAMBIO)) - mejor).abs() < 1e-9, "caso {caso}");
+        }
+    }
+
     #[test]
     fn silencia_aprende_y_reconoce() {
         let anuncio = sonido(60.0, 1);
-        let audio =
-            [sonido(100.0, 2), anuncio.clone(), sonido(200.0, 3), anuncio, sonido(100.0, 4)].concat();
+        let audio = [sonido(100.0, 2), anuncio.clone(), sonido(200.0, 3), anuncio, sonido(100.0, 4)].concat();
         let (m, sale) = pasar(&audio, &[(100.0, 160.0)], memoria()); // la segunda vez el texto no lo delata
         let bloques = m.bloques();
         assert_eq!(bloques.len(), 2, "{bloques:?}");
@@ -894,8 +941,82 @@ mod pruebas {
 
     #[test]
     fn fusible() {
-        let (m, _) = pasar(&sonido(900.0, 8), &[(0.0, 900.0)], memoria());
-        assert!(m.bloques().iter().map(|&(a, b)| b - a).sum::<f64>() < 8.0 * 60.0 + 5.0, "{:?}", m.bloques());
+        let audio = sonido(900.0, 8);
+        let (m, sale) = pasar(&audio, &[(0.0, 900.0)], memoria());
+        let b = m.bloques();
+        assert!(b.len() == 1 && b[0].1 - b[0].0 < BLOQUE_MAX_S + 5.0, "{b:?}");
+        // y la radio se queda: no vuelve la musica mientras siga ese bloque
+        assert!(!m.mudo() && sale[500 * SR..890 * SR] == audio[500 * SR..890 * SR]);
+    }
+
+    /// Aplica unas decisiones sobre `segundos` de silencio, sin analisis, y devuelve los bloques emitidos.
+    fn emitir(cambios: &[(f64, bool)], segundos: usize) -> Vec<(i64, i64)> {
+        let m = motor(&guion(&[]), memoria());
+        m.salida().cambios = cambios.iter().copied().collect();
+        let segundo = vec![0u8; SR * 4];
+        for _ in 0..segundos {
+            m.entra(&segundo);
+            m.sacar(true);
+        }
+        m.bloques().iter().map(|&(a, b)| (a.round() as i64, b.round() as i64)).collect()
+    }
+
+    #[test]
+    fn el_tope_por_hora_retiene_la_radio() {
+        let cambios: Vec<(f64, bool)> = [100, 600, 1100, 1600]
+            .iter()
+            .flat_map(|&a| [(a as f64, true), (a as f64 + 400.0, false)])
+            .chain([(2100.0, true), (2160.0, false)])
+            .collect();
+        // a los 25 minutos de musica se corta el cuarto bloque, y el quinto ni empieza
+        assert_eq!(emitir(&cambios, 2200), [(100, 500), (600, 1000), (1100, 1500), (1600, 1900)]);
+        // pasada la hora, se vuelve a silenciar
+        let despues: Vec<(f64, bool)> = cambios.iter().copied().chain([(4500.0, true), (4560.0, false)]).collect();
+        assert_eq!(emitir(&despues, 4600).last(), Some(&(4500, 4560)));
+    }
+
+    /// El analisis no falla: se queda colgado en mitad de un bloque.
+    #[test]
+    fn si_el_analisis_se_cuelga_vuelve_la_radio_y_el_bufer_no_crece() {
+        let audio = sonido(300.0, 13);
+        let m = motor(&guion(&[(0.0, 1e9)]), memoria());
+        let (mut sale, mut colgado) = (Vec::new(), false);
+        for trozo in audio.chunks(SR) {
+            m.entra(&bytes(trozo));
+            colgado |= m.mudo();
+            while !colgado && m.analizar().unwrap() {}
+            sale.extend(m.sacar(false));
+        }
+        assert!(colgado && !m.mudo());
+        // lo analizado se acaba como mucho un retraso despues de colgarse; desde los 150 s suena la radio
+        let sale = muestras(&sale);
+        assert!(sale[m.retraso + 150 * SR..] == audio[150 * SR..sale.len() - m.retraso]);
+        assert!(m.salida().buf.len() <= m.retraso + 7 * SR, "{}", m.salida().buf.len() / SR);
+    }
+
+    #[test]
+    fn solo_vota_en_contra_lo_que_no_toca_ningun_bloque() {
+        let m = motor(&guion(&[]), memoria());
+        let trozo = |base: u32| ((base..base + 80).collect(), (0..80).collect());
+        let trozos: Vec<(Vec<u32>, Vec<i32>)> = (0..6).map(|i| trozo(i * 1000)).collect();
+        m.memoria().aprender(&trozos, 1e9).unwrap();
+        {
+            let mut s = m.salida();
+            s.pos = 1000 * SR as i64;
+            s.recientes.push_back((100.0, 130.0)); // emitido
+            s.retenidos.push((300.0, 700.0)); // el fusible retuvo la radio
+            (s.mudo, s.desde) = (true, 800.0); // en curso
+        }
+        let mut an = m.analisis();
+        // a medias por delante y por detras, dentro del fusible, a medias del que esta en curso, y dos fuera
+        an.vistos = [97.0, 128.0, 500.0, 797.0, 50.0, 200.0]
+            .iter()
+            .enumerate()
+            .map(|(i, &t)| (i as i64 + 1, t, false))
+            .collect();
+        m.aprender(&mut an).unwrap();
+        let en_contra: Vec<i64> = (1..=6).filter(|&id| m.memoria().valor(id) < 1.0).collect();
+        assert_eq!(en_contra, [5, 6]);
     }
 
     #[test]
@@ -954,7 +1075,7 @@ mod pruebas {
     #[test]
     fn saltar_descarta_lo_decidido() {
         let m = motor(&guion(&[]), memoria());
-        m.salida().mudo = true;
+        m.salida().quiere = true;
         m.salida().cambios = VecDeque::from([(100.0, false), (130.0, true)]);
         m.saltar();
         assert_eq!(m.salida().cambios, [(0.0, false)]);
@@ -963,7 +1084,7 @@ mod pruebas {
     #[test]
     fn una_decision_tomada_con_la_salida_vieja_no_deja_la_musica_puesta() {
         let m = motor(&guion(&[]), memoria());
-        m.salida().mudo = true; // `sacar` la ha puesto despues de mirar
+        m.salida().quiere = true; // `sacar` la ha puesto despues de mirar
         m.publicar(VecDeque::new(), false);
         assert_eq!(m.salida().cambios, [(0.0, false)]);
         m.publicar(VecDeque::new(), true);
@@ -1059,15 +1180,22 @@ mod pruebas {
         let Some(d) = oro() else { return };
         let datos = std::fs::read(d.join("decidir.bin")).unwrap();
         let mut l = Lector(&datos);
+        // Python no cobraba el cambio en el primer paso. Donde su camino sale de `desde` no habia nada que cobrar
+        // y tiene que seguir siendo el mejor; los demas casos los cubre la prueba contra todos los caminos.
+        let mut comparados = 0;
         for caso in 0..u32::from_le_bytes(l.toma()) {
             let n = u32::from_le_bytes(l.toma()) as usize;
             let desde = l.toma::<1>()[0] != 0;
             let cambio = f64::from_le_bytes(l.toma());
             let e: Vec<f64> = (0..n).map(|_| f64::from_le_bytes(l.toma())).collect();
             let sale: Vec<bool> = (0..n).map(|_| l.toma::<1>()[0] != 0).collect();
-            assert_eq!(decidir(&e, desde, cambio), sale, "caso {caso}");
+            if sale.first() == Some(&desde) {
+                assert_eq!(decidir(&e, desde, cambio), sale, "caso {caso}");
+                comparados += 1;
+            }
         }
         assert!(l.0.is_empty());
+        assert!(comparados > 0);
     }
 
     #[test]
@@ -1132,7 +1260,10 @@ mod pruebas {
         let trozos: Vec<(Vec<u32>, Vec<i32>)> = (1..=3)
             .map(|i| {
                 let f = leer(&d, &format!("buscar_trozo{i}.frame.u16"), u16::from_le_bytes);
-                (leer(&d, &format!("buscar_trozo{i}.hash.u32"), u32::from_le_bytes), f.into_iter().map(i32::from).collect())
+                (
+                    leer(&d, &format!("buscar_trozo{i}.hash.u32"), u32::from_le_bytes),
+                    f.into_iter().map(i32::from).collect(),
+                )
             })
             .collect();
         assert_eq!(mem.aprender(&trozos, 0.0).unwrap(), 3);

@@ -3,7 +3,7 @@
 //!     radioblock probar audio.mp3 [--memoria m.db] [--salida sale.mp3] [--texto] [--pesos p.npz]
 //!                       [--modelo small] [--dispositivo auto|cpu|cuda]
 //!
-//! Referencia: radioblock/probar.py (misma salida, para poder comparar). Motor con `Reloj::Audio(ahora)`.
+//! Motor con `Reloj::Audio(ahora)`.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};

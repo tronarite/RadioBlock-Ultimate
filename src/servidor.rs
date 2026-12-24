@@ -1,7 +1,7 @@
 //! Alrededor del motor: recibe la emisora por internet, emite el resultado en MP3 y sirve la pagina.
 //!
-//! Referencia: radioblock/servidor.py. Hilos y `std::net` (un hilo por conexion); sin async. Los dos ffmpeg
-//! (decodificar y codificar MP3) son procesos aparte, como en Python. Rutas: "/", "/icono.svg", "/estado.json",
+//! Hilos y `std::net` (un hilo por conexion); sin async. Los dos ffmpeg
+//! (decodificar y codificar MP3) son procesos aparte. Rutas: "/", "/icono.svg", "/estado.json",
 //! "/{clave}/directo.mp3".
 
 use std::io::{self, Read, Write};
@@ -21,8 +21,8 @@ use crate::memoria::{Memoria, TROZO_S};
 use crate::motor::{Ajustes, Motor, SR};
 use crate::tipos::{Clasificador, Oido, Res};
 
-const PAGINA: &str = include_str!("../radioblock/web/index.html");
-const ICONO: &[u8] = include_bytes!("../radioblock/web/icono.svg");
+const PAGINA: &str = include_str!("../recursos/web/index.html");
+const ICONO: &[u8] = include_bytes!("../recursos/web/icono.svg");
 
 /// Conexion abierta por la que no llega nada: se corta y se vuelve a llamar.
 const SIN_DATOS: Duration = Duration::from_secs(30);

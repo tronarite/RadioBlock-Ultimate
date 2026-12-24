@@ -46,7 +46,8 @@ static void buscar_en(const char *dir) { (void) dir; }
     X(whisper, whisper_full_get_token_id) X(whisper, whisper_full_get_token_text) X(whisper, whisper_token_eot)       \
     X(whisper, whisper_full_get_token_t0) X(whisper, whisper_full_get_token_t1) X(whisper, whisper_full_get_segment_t1) \
     X(ggml, ggml_backend_load_all_from_path) X(ggml, ggml_backend_dev_count) X(ggml, ggml_backend_dev_get)            \
-    X(base, ggml_backend_dev_type) X(base, ggml_backend_dev_description) X(base, ggml_log_set)
+    X(base, ggml_backend_dev_type) X(base, ggml_backend_dev_description) X(base, ggml_log_set)                      \
+    X(base, ggml_set_abort_callback)
 
 static struct {
 #define CAMPO(lib, f) __typeof__(&f) f;
@@ -77,9 +78,12 @@ static int enlazar(modulo base, modulo ggml, modulo whisper, char *err, size_t n
     return 0;
 }
 
-/* No admite dos hilos a la vez (lo impide quien llama). */
-static int abrir_libs(const char *dir, char *err, size_t nerr) {
-    static int listo = 0;
+static int listo = 0;
+
+/* Carga las DLL de `dir`; solo la primera vez que va bien. No admite dos hilos a la vez (lo impide quien llama).
+ * `averia` sustituye al abort() de ggml (ggml-cuda aborta ante casi cualquier fallo de la grafica): si no vuelve,
+ * el programa sigue vivo. Devuelve 0 si va bien. */
+int rb_oido_libs(const char *dir, ggml_abort_callback_t averia, char *err, size_t nerr) {
     if (listo) return 0;
     buscar_en(dir);
     modulo base = cargar(dir, "ggml-base"), ggml = cargar(dir, "ggml"), whisper = cargar(dir, "whisper");
@@ -92,6 +96,7 @@ static int abrir_libs(const char *dir, char *err, size_t nerr) {
         if (base) SOLTAR(base);
         return 1;
     }
+    W.ggml_set_abort_callback(averia);
     W.ggml_log_set(callar, NULL);
     W.whisper_log_set(callar, NULL);
     W.ggml_backend_load_all_from_path(dir);
@@ -99,9 +104,12 @@ static int abrir_libs(const char *dir, char *err, size_t nerr) {
     return 0;
 }
 
-/* `gpu`: usar la grafica si las DLL la ven. Devuelve NULL y explica en `err` si algo falla. */
-struct rb_oido *rb_oido_abrir(const char *dir, const char *modelo, int gpu, char *err, size_t nerr) {
-    if (abrir_libs(dir, err, nerr)) return NULL;
+/* Tras rb_oido_libs. `gpu`: usar la grafica si las DLL la ven. Devuelve NULL y explica en `err` si algo falla. */
+struct rb_oido *rb_oido_abrir(const char *modelo, int gpu, char *err, size_t nerr) {
+    if (!listo) {
+        snprintf(err, nerr, "faltan las DLL de whisper.cpp");
+        return NULL;
+    }
     const char *tarjeta = NULL;
     for (size_t i = 0; gpu && i < W.ggml_backend_dev_count(); i++) {
         ggml_backend_dev_t d = W.ggml_backend_dev_get(i);

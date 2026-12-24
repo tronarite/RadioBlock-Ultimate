@@ -1,7 +1,7 @@
 //! Huella acustica (tipo Shazam): reconoce un audio que ya ha sonado, este donde este dentro de la ventana.
 //!
 //! Solo coincide el mismo audio (el mismo anuncio grabado), no uno parecido.
-//! Referencia: radioblock/huella.py (np.hanning simetrica; maximum_filter de scipy con borde "reflect").
+//! Da las mismas huellas que la version Python (np.hanning simetrica; maximum_filter de scipy con borde "reflect").
 
 use std::sync::{Arc, LazyLock};
 

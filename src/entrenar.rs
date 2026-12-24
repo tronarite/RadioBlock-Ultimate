@@ -7,8 +7,8 @@
 //!     verdad.txt          <nombre> <inicio del audio> A|P mmss-mmss ...   (A anuncio, P autopromocion: no se usa)
 //!     ejemplos.txt        A|N <texto>                                     (frases sueltas; N = programa)
 //!
-//! Mismos datos y misma regresion logistica que radioblock/entrenar.py (L2 con C=3 sin penalizar el termino
-//! independiente, clases equilibradas, ESCALA 4 y TEMPLE 0.4). Sin --salida escribe radioblock/pesos.npz (desde la
+//! Regresion logistica (L2 con C=3 sin penalizar el termino
+//! independiente, clases equilibradas, ESCALA 4 y TEMPLE 0.4). Sin --salida escribe recursos/pesos.npz (desde la
 //! raiz del repo), que es el que se incluye al compilar. No guarda los vectores: se recalculan cada vez.
 
 use std::path::{Path, PathBuf};
@@ -50,7 +50,7 @@ fn verdad(texto: &str) -> Res<Vec<(String, Vec<Zona>)>> {
             sale.len() - 1
         });
         let t0 = sale[i].1; // si el nombre se repite, vale la hora de la primera linea
-        for par in p[2..].chunks_exact(2) {
+        for par in p[2..].as_chunks::<2>().0 {
             let anuncio = match par[0] {
                 "A" => true,
                 "P" => false,
@@ -204,7 +204,7 @@ fn cholesky(mut h: Vec<f64>, g: &[f64]) -> Res<Vec<f64>> {
 /// `args`: lo que va detras de `entrenar`.
 pub fn main(args: &[String]) -> Res<()> {
     let (mut carpeta, mut sin) = (None, Vec::new());
-    let mut salida = PathBuf::from("radioblock/pesos.npz");
+    let mut salida = PathBuf::from("recursos/pesos.npz");
     let mut a = args.iter().peekable();
     while let Some(x) = a.next() {
         match x.as_str() {

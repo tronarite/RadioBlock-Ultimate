@@ -4,12 +4,16 @@
 //! Cada vez que suena, el texto de alrededor vota si aquello era publicidad (`si`) o no (`no`): lo que se
 //! guardo por error (una sintonia, un corte de noticias) pierde la votacion solo y se borra.
 //!
-//! Referencia: radioblock/memoria.py. Mismas tablas (vale la misma base de datos): `hashes` son u32 y `frames`
+//! Lo que lleva `OLVIDO_DIAS` sin sonar se borra, y un id borrado no se vuelve a usar mientras el programa siga
+//! abierto (el motor guarda los ids que ha reconocido en los ultimos minutos).
+//!
+//! Las tablas son las de la version Python (vale la misma base de datos): `hashes` son u32 y `frames`
 //! u16, little-endian. La usan a la vez el hilo que analiza (casi todo) y el que saca audio (`anotar_bloque`) y la
 //! web (`bloques`, `len`): los cerrojos van por dentro y `anotar_bloque` no debe esperar a que se reindexe.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -23,10 +27,14 @@ pub const VOTOS: usize = 12;
 /// Trozos casi mudos: no identifican nada.
 pub const MIN_HUELLAS: usize = 60;
 pub const OLVIDO_DIAS: u32 = 60;
+/// Cada cuanto se mira, con el programa en marcha, que hay que olvidar.
+const REVISION_S: f64 = 3600.0;
 
 pub struct Memoria {
     bd: Mutex<Connection>,
     indice: RwLock<Indice>,
+    ultimo_id: AtomicI64,
+    revisada: Mutex<f64>, // ultima vez que se olvido
 }
 
 /// Hashes de todos los trozos ordenados (con su trama y su trozo) y los votos de cada uno.
@@ -34,10 +42,14 @@ pub struct Memoria {
 struct Indice {
     huellas: Vec<(u32, i32, i64)>, // (hash, trama, id), ordenadas por hash
     votos: HashMap<i64, [i64; 2]>, // id -> [si, no]
-    muertos: HashSet<i64>,         // borrados que siguen en `huellas` hasta que se aprenda algo
 }
 
 impl Indice {
+    fn quitar(&mut self, ids: &HashSet<i64>) {
+        self.votos.retain(|id, _| !ids.contains(id));
+        self.huellas.retain(|x| !ids.contains(&x.2));
+    }
+
     fn anadir(&mut self, id: i64, hashes: &[u8], frames: &[u8], a: &mut Vec<(u32, i32, i64)>) {
         for (h, f) in hashes.as_chunks::<4>().0.iter().zip(frames.as_chunks::<2>().0) {
             a.push((u32::from_le_bytes(*h), u16::from_le_bytes(*f) as i32, id));
@@ -70,7 +82,29 @@ impl Memoria {
         }
         huellas.sort_by_key(|x| x.0);
         indice.huellas = huellas;
-        Ok(Self { bd: Mutex::new(bd), indice: RwLock::new(indice) })
+        let ultimo_id = indice.votos.keys().copied().max().unwrap_or(0).into();
+        Ok(Self { bd: Mutex::new(bd), indice: RwLock::new(indice), ultimo_id, revisada: Mutex::new(ahora) })
+    }
+
+    /// Borra lo que lleva `OLVIDO_DIAS` sin sonar. Se puede llamar a menudo: solo mira cada `REVISION_S`.
+    pub fn olvidar(&self, ahora: f64) -> Res<()> {
+        {
+            let mut revisada = self.revisada.lock().unwrap_or_else(PoisonError::into_inner);
+            if ahora - *revisada < REVISION_S {
+                return Ok(());
+            }
+            *revisada = ahora;
+        }
+        let ids: HashSet<i64> = {
+            let bd = self.bd();
+            let mut q = bd.prepare("DELETE FROM trozo WHERE visto<? RETURNING id")?;
+            let filas = q.query_map([ahora - OLVIDO_DIAS as f64 * 86400.0], |f| f.get(0))?;
+            filas.collect::<Result<_, _>>()?
+        };
+        if !ids.is_empty() {
+            self.escribir().quitar(&ids);
+        }
+        Ok(())
     }
 
     // un panic en otro hilo no puede dejar la memoria inservible
@@ -146,8 +180,7 @@ impl Memoria {
             let [si, no] = *v;
             let fuera = no > si + 1;
             if fuera {
-                indice.votos.remove(&id);
-                indice.muertos.insert(id);
+                indice.quitar(&HashSet::from([id]));
             }
             (si, no, fuera)
         };
@@ -170,8 +203,13 @@ impl Memoria {
             let f: Vec<u8> = f.iter().flat_map(|&x| (x as u16).to_le_bytes()).collect();
             let bd = self.bd();
             // nace con dos votos: ya ha pasado por la decision del bloque entero
-            match bd.execute("INSERT INTO trozo(si,no,visto,hashes,frames) VALUES(2,0,?,?,?)", params![ahora, h, f]) {
-                Ok(_) => guardados.push((bd.last_insert_rowid(), h, f)),
+            let sql = "INSERT INTO trozo(id,si,no,visto,hashes,frames)
+                       VALUES(max(?, (SELECT coalesce(max(id), 0) FROM trozo)) + 1, 2, 0, ?, ?, ?)";
+            match bd.execute(sql, params![self.ultimo_id.load(SeqCst), ahora, h, f]) {
+                Ok(_) => {
+                    self.ultimo_id.store(bd.last_insert_rowid(), SeqCst);
+                    guardados.push((bd.last_insert_rowid(), h, f));
+                }
                 Err(e) => {
                     fallo = Some(e);
                     break;
@@ -182,10 +220,6 @@ impl Memoria {
             // se mezcla lo nuevo con lo que ya habia, sin releer la base entera
             let mut nuevas = Vec::new();
             let mut indice = self.escribir();
-            let muertos = std::mem::take(&mut indice.muertos);
-            if !muertos.is_empty() {
-                indice.huellas.retain(|x| !muertos.contains(&x.2)); // antes de anadir: SQLite puede repetir un id
-            }
             for (id, h, f) in &guardados {
                 indice.votos.insert(*id, [2, 0]);
                 indice.anadir(*id, h, f, &mut nuevas);
@@ -254,7 +288,7 @@ mod pruebas {
     }
 
     #[test]
-    fn vota_borra_y_no_confunde_un_id_repetido() {
+    fn vota_borra_del_indice_y_no_repite_id() {
         let m = Memoria::abrir(":memory:").unwrap();
         assert_eq!(m.aprender(&[trozo(0), trozo(5000), (vec![1], vec![0])], 1e9).unwrap(), 2);
         let (h, f) = trozo(5000);
@@ -263,11 +297,25 @@ mod pruebas {
             m.votar(2, false, 1e9).unwrap();
         }
         assert_eq!((m.len(), m.valor(2)), (1, 0.0));
-        // como en Python: sigue reconociendose hasta que se aprenda algo, y entonces desaparece
-        assert_eq!(m.buscar(&h, &f), vec![(2, 0)]);
-        assert_eq!(m.aprender(&[trozo(9000)], 1e9).unwrap(), 1); // SQLite le da el id 2 otra vez
         assert!(m.buscar(&h, &f).is_empty());
+        assert_eq!(m.aprender(&[trozo(9000)], 1e9).unwrap(), 1); // era el id mas alto y SQLite lo repetiria
         let (h, f) = trozo(9000);
+        assert_eq!(m.buscar(&h, &f), vec![(3, 0)]);
+    }
+
+    #[test]
+    fn olvida_con_el_programa_en_marcha() {
+        let m = Memoria::abrir(":memory:").unwrap();
+        let ahora = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+        let dia = 86400.0;
+        m.aprender(&[trozo(0)], ahora).unwrap();
+        m.aprender(&[trozo(5000)], ahora + 30.0 * dia).unwrap();
+        m.olvidar(ahora + 59.0 * dia).unwrap();
+        assert_eq!(m.len(), 2);
+        m.olvidar(ahora + 61.0 * dia).unwrap();
+        let (h, f) = trozo(0);
+        assert!(m.len() == 1 && m.buscar(&h, &f).is_empty());
+        let (h, f) = trozo(5000);
         assert_eq!(m.buscar(&h, &f), vec![(2, 0)]);
     }
 }

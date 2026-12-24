@@ -25,7 +25,7 @@ use crate::oido::{Dispositivo, Whisper};
 use crate::tipos::{Clasificador, Oido, Res};
 
 /// Las emisoras conocidas: clave -> {nombre, url}.
-const EMISORAS: &str = include_str!("../radioblock/emisoras.json");
+const EMISORAS: &str = include_str!("../recursos/emisoras.json");
 
 /// Separa `args` en lo suelto y las opciones: las de `valores` llevan algo detras (`--x v` o `--x=v`).
 fn opciones(args: &[String], valores: &[&str], marcas: &[&str]) -> Res<(Vec<String>, HashMap<String, String>)> {
@@ -56,7 +56,7 @@ fn dispositivo(texto: Option<&String>) -> Res<Dispositivo> {
     }
 }
 
-/// Clave (la de la web y la base de datos) y nombre de una URL o un archivo. Igual que radioblock/__main__.py.
+/// Clave (la de la web y la base de datos) y nombre de una URL o un archivo.
 fn clave_y_nombre(e: &str) -> (String, String) {
     let tallo = || Path::new(e).file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let (texto, nombre) = match e.split_once("://") {
@@ -117,7 +117,7 @@ fn elegir(pedidas: &[String]) -> Res<Vec<Elegida>> {
 }
 
 /// `args`: las emisoras y las opciones --host 127.0.0.1, --puerto 8070, --datos datos, --modelo small,
-/// --dispositivo auto|cpu|cuda. Una URL o un archivo tambien valen como emisora (ver radioblock/__main__.py).
+/// --dispositivo auto|cpu|cuda. Una URL o un archivo tambien valen como emisora.
 /// Un solo `Whisper` y un solo `E5` (con 2 hilos) para todas.
 fn emitir(args: &[String]) -> Res<()> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
@@ -141,7 +141,7 @@ fn emitir(args: &[String]) -> Res<()> {
     let oyente = servidor::abrir_puerto(&host, puerto)?;
     std::fs::create_dir_all(&datos)?;
 
-    println!("Cargando modelos (la primera vez se descargan)...");
+    println!("Cargando modelos...");
     let oido = Whisper::abrir(&modelo, "es", donde, 4)?;
     let clas: Arc<dyn Clasificador> = Arc::new(E5::abrir(2, Pesos::incluidos())?);
     println!("Modelo de voz {modelo} en {}", oido.dispositivo());
