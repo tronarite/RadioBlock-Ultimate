@@ -25,6 +25,7 @@ static void buscar_en(const char *dir) {     /* para que las DLL de cada backend
     if (MultiByteToWideChar(CP_UTF8, 0, dir, -1, w, 2048)) SetDllDirectoryW(w);
 }
 #define SIMBOLO(m, n) ((void *) GetProcAddress(m, n))
+#define SOLTAR(m) FreeLibrary(m)
 #else
 #include <dlfcn.h>
 typedef void *modulo;
@@ -35,6 +36,7 @@ static modulo cargar(const char *dir, const char *nombre) {
 }
 static void buscar_en(const char *dir) { (void) dir; }
 #define SIMBOLO(m, n) dlsym(m, n)
+#define SOLTAR(m) dlclose(m)
 #endif
 
 #define FUNCIONES(X)                                                                                                  \
@@ -62,15 +64,7 @@ static void callar(enum ggml_log_level nivel, const char *texto, void *u) {
     if (nivel == GGML_LOG_LEVEL_ERROR) fputs(texto, stderr);
 }
 
-static int abrir_libs(const char *dir, char *err, size_t nerr) {
-    static int listo = 0;
-    if (listo) return 0;
-    buscar_en(dir);
-    modulo base = cargar(dir, "ggml-base"), ggml = cargar(dir, "ggml"), whisper = cargar(dir, "whisper");
-    if (!base || !ggml || !whisper) {
-        snprintf(err, nerr, "no se pueden cargar las DLL de whisper.cpp en %s", dir);
-        return 1;
-    }
+static int enlazar(modulo base, modulo ggml, modulo whisper, char *err, size_t nerr) {
 #define BUSCAR(lib, f)                                                                                                \
     W.f = (__typeof__(&f)) SIMBOLO(lib, #f);                                                                          \
     if (!W.f) { snprintf(err, nerr, "a la DLL le falta %s", #f); return 1; }
@@ -78,6 +72,24 @@ static int abrir_libs(const char *dir, char *err, size_t nerr) {
 #undef BUSCAR
     if (strcmp(W.whisper_version(), VERSION_ESPERADA) != 0) {
         snprintf(err, nerr, "whisper.cpp %s, se esperaba %s", W.whisper_version(), VERSION_ESPERADA);
+        return 1;
+    }
+    return 0;
+}
+
+/* No admite dos hilos a la vez (lo impide quien llama). */
+static int abrir_libs(const char *dir, char *err, size_t nerr) {
+    static int listo = 0;
+    if (listo) return 0;
+    buscar_en(dir);
+    modulo base = cargar(dir, "ggml-base"), ggml = cargar(dir, "ggml"), whisper = cargar(dir, "whisper");
+    int mal = !base || !ggml || !whisper;
+    if (mal) snprintf(err, nerr, "no se pueden cargar las DLL de whisper.cpp en %s", dir);
+    else mal = enlazar(base, ggml, whisper, err, nerr);
+    if (mal) {   /* se sueltan para que se pueda probar con otra carpeta sin mezclar versiones */
+        if (whisper) SOLTAR(whisper);
+        if (ggml) SOLTAR(ggml);
+        if (base) SOLTAR(base);
         return 1;
     }
     W.ggml_log_set(callar, NULL);
@@ -104,6 +116,11 @@ struct rb_oido *rb_oido_abrir(const char *dir, const char *modelo, int gpu, char
         return NULL;
     }
     struct rb_oido *o = calloc(1, sizeof *o);
+    if (!o) {
+        W.whisper_free(ctx);
+        snprintf(err, nerr, "sin memoria");
+        return NULL;
+    }
     o->ctx = ctx;
     snprintf(o->dispositivo, sizeof o->dispositivo, "%s", tarjeta ? tarjeta : "cpu");
     return o;

@@ -8,10 +8,12 @@
 //! u16, little-endian. La usan a la vez el hilo que analiza (casi todo) y el que saca audio (`anotar_bloque`) y la
 //! web (`bloques`, `len`): los cerrojos van por dentro y `anotar_bloque` no debe esperar a que se reindexe.
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::{Mutex, RwLock};
+use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 
 use crate::tipos::Res;
 
@@ -28,46 +30,244 @@ pub struct Memoria {
 }
 
 /// Hashes de todos los trozos ordenados (con su trama y su trozo) y los votos de cada uno.
+#[derive(Default)]
 struct Indice {
-    // a rellenar
+    huellas: Vec<(u32, i32, i64)>, // (hash, trama, id), ordenadas por hash
+    votos: HashMap<i64, [i64; 2]>, // id -> [si, no]
+    muertos: HashSet<i64>,         // borrados que siguen en `huellas` hasta que se aprenda algo
+}
+
+impl Indice {
+    fn anadir(&mut self, id: i64, hashes: &[u8], frames: &[u8], a: &mut Vec<(u32, i32, i64)>) {
+        for (h, f) in hashes.as_chunks::<4>().0.iter().zip(frames.as_chunks::<2>().0) {
+            a.push((u32::from_le_bytes(*h), u16::from_le_bytes(*f) as i32, id));
+        }
+    }
 }
 
 impl Memoria {
     /// `ruta` puede ser ":memory:". Borra lo que lleva `OLVIDO_DIAS` sin sonar.
     pub fn abrir(ruta: impl AsRef<Path>) -> Res<Self> {
-        todo!()
+        let bd = Connection::open(ruta.as_ref())?;
+        bd.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+             CREATE TABLE IF NOT EXISTS trozo(id INTEGER PRIMARY KEY, si INTEGER, no INTEGER, visto REAL,
+                                              hashes BLOB, frames BLOB);
+             CREATE TABLE IF NOT EXISTS bloque(ini REAL, fin REAL);",
+        )?;
+        let ahora = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs_f64();
+        bd.execute("DELETE FROM trozo WHERE visto<?", [ahora - OLVIDO_DIAS as f64 * 86400.0])?;
+        let mut indice = Indice::default();
+        let mut huellas = Vec::new();
+        {
+            let mut q = bd.prepare("SELECT id,si,no,hashes,frames FROM trozo")?;
+            let mut filas = q.query([])?;
+            while let Some(f) = filas.next()? {
+                let id: i64 = f.get(0)?;
+                indice.votos.insert(id, [f.get(1)?, f.get(2)?]);
+                indice.anadir(id, &f.get::<_, Vec<u8>>(3)?, &f.get::<_, Vec<u8>>(4)?, &mut huellas);
+            }
+        }
+        huellas.sort_by_key(|x| x.0);
+        indice.huellas = huellas;
+        Ok(Self { bd: Mutex::new(bd), indice: RwLock::new(indice) })
+    }
+
+    // un panic en otro hilo no puede dejar la memoria inservible
+    fn bd(&self) -> MutexGuard<'_, Connection> {
+        self.bd.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn leer(&self) -> RwLockReadGuard<'_, Indice> {
+        self.indice.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn escribir(&self) -> RwLockWriteGuard<'_, Indice> {
+        self.indice.write().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Trozos conocidos.
     pub fn len(&self) -> usize {
-        todo!()
+        self.leer().votos.len()
     }
 
     /// [(id, trama en que empieza)] de los trozos conocidos que suenan en estas huellas.
     pub fn buscar(&self, hashes: &[u32], frames: &[i32]) -> Vec<(i64, i32)> {
-        todo!()
+        const CERO: i64 = 1 << 30;
+        let mut claves = Vec::new(); // (id << 32) + desfase
+        {
+            let indice = self.leer();
+            let todas = &indice.huellas;
+            for (&h, &trama) in hashes.iter().zip(frames) {
+                let a = todas.partition_point(|x| x.0 < h);
+                for &(_, f, id) in todas[a..].iter().take_while(|x| x.0 == h) {
+                    claves.push((id << 32) + (trama as i64 - f as i64 + CERO));
+                }
+            }
+        }
+        claves.sort_unstable();
+        let cuenta: Vec<(i64, usize)> = claves.chunk_by(|a, b| a == b).map(|g| (g[0], g.len())).collect();
+        let mut mejor: Vec<(i64, usize, i32)> = Vec::new(); // (id, votos, trama), por id
+        for (i, &(k, mut votos)) in cuenta.iter().enumerate() {
+            // el desfase puede caer entre dos tramas
+            if i > 0 && cuenta[i - 1].0 == k - 1 {
+                votos += cuenta[i - 1].1;
+            }
+            if cuenta.get(i + 1).is_some_and(|x| x.0 == k + 1) {
+                votos += cuenta[i + 1].1;
+            }
+            if votos < VOTOS {
+                continue;
+            }
+            let (id, desfase) = (k >> 32, ((k & 0xFFFF_FFFF) - CERO) as i32);
+            match mejor.last_mut() {
+                Some(m) if m.0 == id => {
+                    if votos > m.1 {
+                        (m.1, m.2) = (votos, desfase);
+                    }
+                }
+                _ => mejor.push((id, votos, desfase)),
+            }
+        }
+        mejor.into_iter().map(|(id, _, f0)| (id, f0)).collect()
     }
 
     /// De 1 (siempre ha sido anuncio) a -1.
     pub fn valor(&self, id: i64) -> f64 {
-        todo!()
+        let [si, no] = self.leer().votos.get(&id).copied().unwrap_or([1, 1]);
+        (si - no) as f64 / (si + no) as f64
     }
 
     pub fn votar(&self, id: i64, anuncio: bool, ahora: f64) -> Res<()> {
-        todo!()
+        let (si, no, fuera) = {
+            let mut indice = self.escribir();
+            let Some(v) = indice.votos.get_mut(&id) else { return Ok(()) };
+            v[if anuncio { 0 } else { 1 }] += 1;
+            let [si, no] = *v;
+            let fuera = no > si + 1;
+            if fuera {
+                indice.votos.remove(&id);
+                indice.muertos.insert(id);
+            }
+            (si, no, fuera)
+        };
+        if fuera {
+            self.bd().execute("DELETE FROM trozo WHERE id=?", [id])?;
+        } else {
+            self.bd().execute("UPDATE trozo SET si=?,no=?,visto=? WHERE id=?", params![si, no, ahora, id])?;
+        }
+        Ok(())
     }
 
     /// Guarda trozos nuevos: (hashes, tramas desde el principio del trozo). Devuelve cuantos.
     pub fn aprender(&self, trozos: &[(Vec<u32>, Vec<i32>)], ahora: f64) -> Res<usize> {
-        todo!()
+        let (mut guardados, mut fallo) = (Vec::new(), None);
+        for (h, f) in trozos {
+            if h.len() < MIN_HUELLAS {
+                continue;
+            }
+            let h: Vec<u8> = h.iter().flat_map(|x| x.to_le_bytes()).collect();
+            let f: Vec<u8> = f.iter().flat_map(|&x| (x as u16).to_le_bytes()).collect();
+            let bd = self.bd();
+            // nace con dos votos: ya ha pasado por la decision del bloque entero
+            match bd.execute("INSERT INTO trozo(si,no,visto,hashes,frames) VALUES(2,0,?,?,?)", params![ahora, h, f]) {
+                Ok(_) => guardados.push((bd.last_insert_rowid(), h, f)),
+                Err(e) => {
+                    fallo = Some(e);
+                    break;
+                }
+            }
+        }
+        if !guardados.is_empty() {
+            // se mezcla lo nuevo con lo que ya habia, sin releer la base entera
+            let mut nuevas = Vec::new();
+            let mut indice = self.escribir();
+            let muertos = std::mem::take(&mut indice.muertos);
+            if !muertos.is_empty() {
+                indice.huellas.retain(|x| !muertos.contains(&x.2)); // antes de anadir: SQLite puede repetir un id
+            }
+            for (id, h, f) in &guardados {
+                indice.votos.insert(*id, [2, 0]);
+                indice.anadir(*id, h, f, &mut nuevas);
+            }
+            nuevas.sort_by_key(|x| x.0);
+            indice.huellas.append(&mut nuevas);
+            indice.huellas.sort_by_key(|x| x.0); // dos tramos ya ordenados: cuesta lo que una mezcla
+        }
+        match fallo {
+            Some(e) => Err(e.into()),
+            None => Ok(guardados.len()),
+        }
     }
 
     pub fn anotar_bloque(&self, ini: f64, fin: f64) -> Res<()> {
-        todo!()
+        self.bd().execute("INSERT INTO bloque VALUES(?,?)", [ini, fin])?;
+        Ok(())
     }
 
     /// Bloques silenciados que acaban despues de `desde` (hora Unix), por orden.
     pub fn bloques(&self, desde: f64) -> Res<Vec<(f64, f64)>> {
-        todo!()
+        let bd = self.bd();
+        let mut q = bd.prepare("SELECT ini,fin FROM bloque WHERE fin>? ORDER BY ini")?;
+        let filas = q.query_map([desde], |f| Ok((f.get(0)?, f.get(1)?)))?;
+        Ok(filas.collect::<Result<_, _>>()?)
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn trozo(base: u32) -> (Vec<u32>, Vec<i32>) {
+        ((0..80).map(|i| base + i).collect(), (0..80).collect())
+    }
+
+    #[test]
+    fn abre_una_base_escrita_como_la_de_python() {
+        let ruta = std::env::temp_dir().join(format!("rb_memoria_{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&ruta);
+        {
+            let bd = Connection::open(&ruta).unwrap();
+            bd.execute_batch(
+                "PRAGMA journal_mode=WAL;
+                 CREATE TABLE trozo(id INTEGER PRIMARY KEY, si INTEGER, no INTEGER, visto REAL, hashes BLOB, frames BLOB);
+                 CREATE TABLE bloque(ini REAL, fin REAL);",
+            )
+            .unwrap();
+            let (h, f) = trozo(1000);
+            let h: Vec<u8> = h.iter().flat_map(|x| x.to_le_bytes()).collect();
+            let f: Vec<u8> = f.iter().flat_map(|&x| (x as u16).to_le_bytes()).collect();
+            let ahora = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+            bd.execute("INSERT INTO trozo VALUES(7,3,1,?,?,?)", params![ahora, h, f]).unwrap();
+            bd.execute("INSERT INTO trozo VALUES(8,2,0,0,?,?)", params![h, f]).unwrap(); // caducado
+            bd.execute("INSERT INTO bloque VALUES(100,130)", []).unwrap();
+        }
+        let m = Memoria::abrir(&ruta).unwrap();
+        assert_eq!(m.len(), 1);
+        assert_eq!(m.valor(7), 0.5);
+        let (h, f) = trozo(1000);
+        let f: Vec<i32> = f.iter().map(|x| x + 500).collect();
+        assert_eq!(m.buscar(&h, &f), vec![(7, 500)]);
+        assert_eq!(m.bloques(0.0).unwrap(), vec![(100.0, 130.0)]);
+        drop(m);
+        let _ = std::fs::remove_file(&ruta);
+    }
+
+    #[test]
+    fn vota_borra_y_no_confunde_un_id_repetido() {
+        let m = Memoria::abrir(":memory:").unwrap();
+        assert_eq!(m.aprender(&[trozo(0), trozo(5000), (vec![1], vec![0])], 1e9).unwrap(), 2);
+        let (h, f) = trozo(5000);
+        assert_eq!(m.buscar(&h, &f), vec![(2, 0)]);
+        for _ in 0..4 {
+            m.votar(2, false, 1e9).unwrap();
+        }
+        assert_eq!((m.len(), m.valor(2)), (1, 0.0));
+        // como en Python: sigue reconociendose hasta que se aprenda algo, y entonces desaparece
+        assert_eq!(m.buscar(&h, &f), vec![(2, 0)]);
+        assert_eq!(m.aprender(&[trozo(9000)], 1e9).unwrap(), 1); // SQLite le da el id 2 otra vez
+        assert!(m.buscar(&h, &f).is_empty());
+        let (h, f) = trozo(9000);
+        assert_eq!(m.buscar(&h, &f), vec![(2, 0)]);
     }
 }

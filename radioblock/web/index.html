@@ -154,13 +154,16 @@ const audio = $('audio'), app = $('app');
 const guarda = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const lee = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 let quiere = false, espera = 1000, reintento = null, temporizador = null, clave = lee('rb-emisora'), todas = [];
+let avance = 0, botones = '', titulo = '';   // cuándo avanzó el audio por última vez, y lo ya pintado
 
 // --- reproduccion: siempre una conexion nueva (si no, el navegador sigue con audio viejo)
 function conectar(){
   clearTimeout(reintento); reintento = null;
   audio.src = `/${clave}/directo.mp3?t=${Date.now()}`;
   app.classList.add('cargando');
-  audio.play().catch(() => {});
+  avance = Date.now();
+  // sin permiso para sonar (autoplay): que el botón diga la verdad
+  audio.play().catch(e => { if (e.name === 'NotAllowedError') parar(); });
 }
 function pintarBoton(){
   app.classList.toggle('sonando', quiere);
@@ -183,7 +186,15 @@ $('boton').onclick = () => quiere ? parar() : escuchar();
 audio.addEventListener('playing', () => { app.classList.remove('cargando'); espera = 1000; });
 audio.addEventListener('error', caida);
 audio.addEventListener('ended', caida);
+// pausa de fuera (auriculares, llamada): la del cambio de src llega ya sonando otra vez, y la del final con ended
+audio.addEventListener('pause', () => { if (quiere && !reintento && audio.paused && !audio.ended && !audio.error) parar(); });
+// conexión muda sin error (cambio de red en el móvil): si no avanza en 20 s, se llama otra vez
+audio.addEventListener('timeupdate', () => { avance = Date.now(); });
+setInterval(() => { if (quiere && !reintento && Date.now() - avance > 20000) conectar(); }, 5000);
 
+// en iOS el volumen solo se cambia con los botones del aparato
+if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+  document.querySelector('.volumen').style.display = 'none';
 const vol = $('volumen');
 vol.value = lee('rb-volumen') ?? 1;
 audio.volume = +vol.value;
@@ -220,16 +231,21 @@ function pintar(){
   const filas = e.bloques_hoy.map(([a, b]) => fila(`${hora(a)} – ${hora(b)}`, dura(b - a)));
   $('silencios').replaceChildren(...(filas.length ? filas : [fila('Todavía nada hoy.', '')]));
   $('pie').textContent = e.oyentes ? (e.oyentes === 1 ? '1 persona escuchando' : e.oyentes + ' personas escuchando') : '';
-  if ('mediaSession' in navigator && window.MediaMetadata)
-    navigator.mediaSession.metadata = new MediaMetadata({ title: e.nombre, artist: 'RadioBlock',
+  if ('mediaSession' in navigator && window.MediaMetadata && titulo !== e.nombre)
+    titulo = e.nombre, navigator.mediaSession.metadata = new MediaMetadata({ title: e.nombre, artist: 'RadioBlock',
       artwork: [{ src: '/icono.svg', sizes: 'any', type: 'image/svg+xml' }] });
   $('emisoras').classList.toggle('ver', todas.length > 1);
-  $('emisoras').replaceChildren(...todas.map(x => {
-    const b = document.createElement('button');
-    b.textContent = x.nombre; b.className = x.clave === clave ? 'actual' : '';
-    b.onclick = () => { if (x.clave === clave) return; clave = x.clave; guarda('rb-emisora', clave); pintar(); if (quiere) escuchar(); };
-    return b;
-  }));
+  const lista = JSON.stringify(todas.map(x => [x.clave, x.nombre]));
+  if (lista !== botones) {
+    botones = lista;
+    $('emisoras').replaceChildren(...todas.map(x => {
+      const b = document.createElement('button');
+      b.textContent = x.nombre; b.dataset.clave = x.clave;
+      b.onclick = () => { if (x.clave === clave) return; clave = x.clave; guarda('rb-emisora', clave); pintar(); if (quiere) escuchar(); };
+      return b;
+    }));
+  }
+  for (const b of $('emisoras').children) b.className = b.dataset.clave === clave ? 'actual' : '';
 }
 async function actualizar(){
   // con tiempo maximo: una peticion colgada (cambio de red en el movil) pararia las siguientes

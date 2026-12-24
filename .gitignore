@@ -29,3 +29,8 @@ deteccion-anuncios-test/modelo/*.log
 
 # Compilacion de Rust
 /target/
+
+# Audio y bases de datos sueltos: nada de eso se sube (repo publico)
+*.mp3
+*.wav
+*.db
